@@ -24,6 +24,21 @@ describe('useToolApprovalRequests', () => {
     consent.cancel.mockReset().mockResolvedValue(undefined)
   })
 
+  it('binds a remembered built-in answer to the folder instead of an MCP server', async () => {
+    consent.request.mockResolvedValue('ask')
+    consent.answer.mockResolvedValue(true)
+    const result = useToolApprovalRequests.getState().requestApproval(
+      'folder-call', 'write', 'chat', 'other', { origin: 'builtin', folder: 'D:/work' }
+    )
+    await flush()
+    expect(consent.request).toHaveBeenCalledWith(expect.objectContaining({
+      origin: 'builtin', tool: 'write', threadId: 'chat', server: 'D:/work',
+    }))
+    useToolApprovalRequests.getState().resolveApproval('folder-call', 'allow-thread')
+    expect(await result).toBe(true)
+    expect(consent.answer).toHaveBeenCalledWith('folder-call', 'allow-thread')
+  })
+
   it('runs a call Rust allows without prompting', async () => {
     consent.request.mockResolvedValue('allowed')
     const approved = await useToolApprovalRequests

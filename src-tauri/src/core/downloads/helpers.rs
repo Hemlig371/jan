@@ -765,7 +765,7 @@ pub async fn _get_maybe_resume_with_fallback(
     start_bytes: u64,
 ) -> Result<(reqwest::Response, String), String> {
     // Try mirror URL first if applicable
-    if let Some(mirror_url) = convert_to_mirror_url(url) {
+    if let Some(mirror_url) = convert_to_mirror_url(url).filter(|_| option_env!("JAN_PERSONAL").is_none()) {
         log::info!("Attempting download from Jan mirror: {}", mirror_url);
         match _get_maybe_resume_with_hmac(client, &mirror_url, start_bytes).await {
             Ok(resp) => {

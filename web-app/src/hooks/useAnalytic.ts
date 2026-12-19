@@ -20,9 +20,9 @@ export const useAnalytic = () => {
   }
 
   return {
-    productAnalyticPrompt,
+    productAnalyticPrompt: !JAN_PERSONAL && productAnalyticPrompt,
     setProductAnalyticPrompt,
-    productAnalytic,
+    productAnalytic: !JAN_PERSONAL && productAnalytic,
     setProductAnalytic,
     updateAnalytic,
   }

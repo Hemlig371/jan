@@ -35,6 +35,8 @@ export type DispatchContext = {
   /** Mirrors the advertised set. Refused when off, so a call to a tool that was
    * never advertised cannot reach the network the user switched off. */
   webSearch: boolean
+  /** Only the parent run supplies this capability. */
+  onMcp?: (call: PendingToolCall) => Promise<ToolOutcome>
   /** Applies one `todo` operation and persists the result. */
   onTodo: (input: unknown) => Promise<ToolOutcome>
   /** Suspends until the user answers, or the run is aborted. */
@@ -188,6 +190,11 @@ export async function dispatchCoworkTool(
 ): Promise<ToolOutcome> {
   const { toolName } = call
 
+  if (/^mcp_\d+_/.test(toolName)) {
+    if (ctx.planMode) return planRefusal(toolName)
+    if (!ctx.onMcp) return { output: 'MCP unavailable.', isError: true }
+    return ctx.onMcp(call)
+  }
   if (ctx.planMode && PLAN_DENIED_TOOLS.has(toolName)) {
     return planRefusal(toolName)
   }

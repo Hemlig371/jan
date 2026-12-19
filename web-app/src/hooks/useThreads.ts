@@ -17,7 +17,7 @@ import {
   deleteCoworkConversation,
   hasCoworkSession,
 } from '@/lib/coworkDelete'
-import { consentCancelThread } from '@janhq/tauri-plugin-agent-tools-api'
+import { consentCancelThread, consentRevoke } from '@janhq/tauri-plugin-agent-tools-api'
 
 type ThreadState = {
   threads: Record<string, Thread>
@@ -616,6 +616,11 @@ export const useThreads = create<ThreadState>()((set, get) => ({
   setThreadFolder: async (threadId, folder) => {
     const thread = get().threads[threadId]
     if (!thread) return
+    if (JAN_PERSONAL && thread.metadata?.folder !== folder) {
+      if (!await consentRevoke('folder', JSON.stringify([threadId, null]))) {
+        throw new Error('Could not revoke folder permissions')
+      }
+    }
     const metadata = { ...thread.metadata }
     if (folder) {
       metadata.folder = folder

@@ -41,6 +41,7 @@ fn from_legacy(raw: &str) -> Option<SavedGrants> {
         allow_all_mcp: blob.state.allow_all_mcp_permissions,
         servers: blob.state.approved_servers.into_iter().collect(),
         tools: blob.state.approved_tools_global.into_iter().collect(),
+        folders: Default::default(),
     })
 }
 
@@ -70,7 +71,13 @@ impl GrantsPersistence for SettingsGrants {
     fn save(&self, grants: &SavedGrants) {
         match serde_json::to_string(grants) {
             Ok(raw) => {
-                if let Err(e) = settings_set(TOOL_GRANTS_KEY.to_string(), raw) {
+                let result = settings_set(TOOL_GRANTS_KEY.to_string(), raw);
+                let result = if option_env!("JAN_PERSONAL").is_some() {
+                    result.and_then(|_| super::settings_store::flush_settings())
+                } else {
+                    result
+                };
+                if let Err(e) = result {
                     log::error!("Could not save tool grants: {e}");
                 }
             }

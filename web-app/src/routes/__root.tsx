@@ -53,7 +53,7 @@ const AppLayout = () => {
         defaultWidth={sidebarWidth}
         onWidthChange={setLeftPanelWidth}
       >
-        <AnalyticProvider />
+        {!JAN_PERSONAL && <AnalyticProvider />}
         <KeyboardShortcutsProvider />
         {/* Fake absolute panel top to enable window drag */}
         {(IS_WINDOWS || IS_LINUX) && <WindowControls />}
@@ -66,7 +66,7 @@ const AppLayout = () => {
             data-tauri-drag-region
           />
         )}
-        <DialogAppUpdater />
+        {!JAN_PERSONAL && <DialogAppUpdater />}
         <LeftSidebar />
         <SidebarInset>
           <div className="bg-neutral-50 dark:bg-background size-full">

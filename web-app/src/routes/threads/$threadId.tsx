@@ -127,6 +127,7 @@ import {
   chatFolderOf,
   chatToolNeedsApproval,
 } from '@/lib/chatFolder'
+import { callMcp } from '@/lib/coworkMcp'
 import { useChatFolder } from '@/hooks/useChatFolder'
 import { CoworkComposerMenu } from '@/containers/CoworkComposerMenu'
 import { ContinueAsTaskDialog } from '@/containers/dialogs/ContinueAsTaskDialog'
@@ -259,7 +260,7 @@ useChatSessions.subscribe((state) => {
 // thread switches), so one thread finishing or being left would drop another
 // thread's pending approvals and prompt the user again. The origin the call was
 // asked under travels with it, so execution runs what was approved.
-type PendingApproval = { approved: Promise<boolean>; origin: ToolOrigin }
+type PendingApproval = { approved: Promise<boolean>; origin: ToolOrigin; folder?: string | null }
 const toolApprovalPromises = new Map<string, Map<string, PendingApproval>>()
 const approvalsOf = (threadId: string) => {
   let approvals = toolApprovalPromises.get(threadId)
@@ -450,7 +451,8 @@ function approvalOptions(
   origin: ToolOrigin['origin']
 ): ApprovalOptions {
   if (chatAgentRoute(toolName, threadId) === 'builtin') {
-    return { strict: true, origin: 'builtin' }
+    const folder = JAN_PERSONAL ? chatFolderOf(threadId) : null
+    return { strict: !folder || turnOnExtensionProvider(threadId), origin: 'builtin', folder }
   }
   return turnOnExtensionProvider(threadId)
     ? { strict: true, origin }
@@ -1072,7 +1074,8 @@ function ThreadDetail() {
 
             const pending = approvalsOf(threadId).get(toolCall.toolCallId)
             const origin = pending?.origin ?? toolOriginOf(toolName)
-            const approved = isAutoAllowedTool(toolName, threadId)
+            const folderChanged = pending?.folder && pending.folder !== chatFolderOf(threadId)
+            const approved = folderChanged ? false : isAutoAllowedTool(toolName, threadId)
               ? true
               : await (pending?.approved ??
                   useToolApprovalRequests
@@ -1202,7 +1205,7 @@ function ThreadDetail() {
                   // Give the backend the budget scaled to the window; it narrows
                   // that against the user's configured ceiling. Cancellable, so
                   // Stop ends the call on the backend as well as in this loop.
-                  const call = serviceHub.mcp().callToolWithCancellation({
+                  return await callMcp(serviceHub.mcp(), {
                     toolName,
                     serverName: origin.server,
                     serverGeneration: origin.mcpGeneration,
@@ -1210,14 +1213,7 @@ function ThreadDetail() {
                     maxOutputChars,
                     threadId,
                     callId: toolCall.toolCallId,
-                  })
-                  const cancel = () => void call.cancel().catch(() => {})
-                  stopSignal.addEventListener('abort', cancel, { once: true })
-                  try {
-                    return await call.promise
-                  } finally {
-                    stopSignal.removeEventListener('abort', cancel)
-                  }
+                  }, stopSignal)
                 } else {
                   return {
                     error: `Tool '${toolName}' not found in any service`,
@@ -1376,7 +1372,9 @@ function ThreadDetail() {
         !approvalsOf(threadId).has(toolCall.toolCallId)
       ) {
         const origin = toolOriginOf(toolCall.toolName)
+        const options = approvalOptions(threadId, toolCall.toolName, origin.origin)
         approvalsOf(threadId).set(toolCall.toolCallId, {
+          folder: options.folder,
           approved: useToolApprovalRequests
             .getState()
             .requestApproval(
@@ -1384,7 +1382,7 @@ function ThreadDetail() {
               toolCall.toolName,
               threadId,
               origin.server,
-              approvalOptions(threadId, toolCall.toolName, origin.origin)
+              options
             ),
           origin,
         })
@@ -2785,7 +2783,8 @@ function ThreadDetail() {
                   folder={chatFolder.folder}
                   onAttach={chatFolder.attach}
                   onDetach={chatFolder.detach}
-                  footnote={t('common:workspace.chatFootnote')}
+                  chatId={JAN_PERSONAL ? threadId : undefined}
+                  footnote={t(JAN_PERSONAL ? 'tools:toolApproval.folderNote' : 'common:workspace.chatFootnote')}
                 />
               ) : undefined
             }

@@ -10,7 +10,7 @@ import posthog from 'posthog-js'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const Route = createFileRoute(route.settings.privacy as any)({
-  component: Privacy,
+  component: JAN_PERSONAL ? () => null : Privacy,
 })
 
 function Privacy() {

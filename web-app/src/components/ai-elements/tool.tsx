@@ -342,19 +342,21 @@ export const ToolInput = memo(
 
 export const ToolApprovalActions = memo(() => {
   const { t } = useTranslation()
-  const { toolCallId } = useTool()
+  const { toolCallId, state } = useTool()
   const pending = useToolApprovalRequests((s) =>
     toolCallId ? s.pending[toolCallId] : undefined
   )
   const resolveApproval = useToolApprovalRequests((s) => s.resolveApproval)
 
   if (!pending || !toolCallId) return null
+  if (pending.folder && state !== 'input-available') return null
 
   return (
     <div className="mt-4 space-y-2 rounded-md border border-amber-500/30 bg-amber-500/5 p-3">
       <div className="flex items-center gap-2 text-amber-700 dark:text-amber-300 text-xs font-medium">
         <ShieldAlertIcon className="size-4" />
         <span>{t('tools:toolApproval.needsApproval')}</span>
+        {pending.folder && <span className="break-all">{pending.toolName} · {pending.folder}</span>}
       </div>
       <div className="flex flex-wrap gap-2">
         <Button
@@ -373,7 +375,12 @@ export const ToolApprovalActions = memo(() => {
         </Button>
         {/* A strict request saves no grant (see ApprovalOptions.strict), so
             offering a wider scope would be a promise it does not keep. */}
-        {!pending.strict && (
+        {!pending.strict && pending.folder && (
+          <Button size="sm" variant="outline" onClick={() => resolveApproval(toolCallId, 'allow-thread')}>
+            {t('tools:toolApproval.rememberFolder')}
+          </Button>
+        )}
+        {!pending.strict && !pending.folder && (
           <>
             <Button
               size="sm"

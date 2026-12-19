@@ -13,7 +13,7 @@
 //! - thread: in memory, dropped on restart, never covering another thread;
 //! - configuration: saved through the installed [`GrantsPersistence`], listed
 //!   by [`saved`] and removed by [`revoke`]. Only an explicit "Allow always"
-//!   creates one; nothing else is saved between launches.
+//!   creates one. Personal also saves explicitly remembered folder tools.
 //!
 //! A `strict` request (a turn an extension's model serves, or a built-in call
 //! that changes the attached folder) is asked every time and saves nothing,
@@ -88,6 +88,9 @@ pub struct SavedGrants {
     /// Tools trusted on their own, by grant key (see [`grant_key`]).
     #[serde(default)]
     pub tools: BTreeSet<String>,
+    /// (thread, verified folder, built-in tool). Never read from chat history.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub folders: BTreeSet<(String, String, String)>,
 }
 
 /// Which saved grant [`revoke`] removes.
@@ -96,6 +99,7 @@ pub struct SavedGrants {
 pub enum GrantKind {
     Server,
     Tool,
+    Folder,
 }
 
 /// Where configuration-level grants are kept. The app installs one backed by
@@ -114,6 +118,8 @@ struct Inner {
     asked: HashMap<String, ConsentRequest>,
     /// Allowed and not executed yet, by call id.
     authorized: HashMap<String, ConsentRequest>,
+    // Commit a remembered answer only after execution verifies the same root.
+    remember: BTreeSet<String>,
 }
 
 #[derive(Default)]
@@ -198,7 +204,11 @@ impl ConsentStore {
         }
         let key = grant_key(&req.tool, req.server.as_deref(), req.origin);
         let mut changed = false;
-        if !req.strict {
+        if req.origin == ToolOrigin::Builtin {
+            if !req.strict && answer == ConsentAnswer::AllowThread && req.server.is_some() {
+                inner.remember.insert(call_id.to_string());
+            }
+        } else if !req.strict {
             match answer {
                 ConsentAnswer::AllowThread => {
                     inner.thread.entry(req.thread_id.clone()).or_default().insert(key);
@@ -220,10 +230,8 @@ impl ConsentStore {
             }
         }
         inner.authorized.insert(call_id.to_string(), req);
-        let saved = changed.then(|| inner.saved.clone());
-        drop(inner);
-        if let Some(saved) = saved {
-            self.persist(&saved);
+        if changed {
+            self.persist(&inner.saved);
         }
         true
     }
@@ -239,7 +247,9 @@ impl ConsentStore {
         server: Option<&str>,
         origin: ToolOrigin,
     ) -> Result<(), String> {
-        let granted = self.lock().authorized.remove(call_id);
+        let mut inner = self.lock();
+        let remember = inner.remember.remove(call_id);
+        let granted = inner.authorized.remove(call_id);
         match granted {
             Some(req)
                 if req.thread_id == thread_id
@@ -247,6 +257,12 @@ impl ConsentStore {
                     && req.server.as_deref() == server
                     && req.origin == origin =>
             {
+                if remember {
+                    if let Some(folder) = req.server {
+                        inner.saved.folders.insert((req.thread_id, folder, req.tool));
+                        self.persist(&inner.saved);
+                    }
+                }
                 Ok(())
             }
             Some(_) => Err(format!(
@@ -261,9 +277,16 @@ impl ConsentStore {
     pub fn cancel_thread(&self, thread_id: &str, forget_grants: bool) {
         let mut inner = self.lock();
         inner.asked.retain(|_, r| r.thread_id != thread_id);
-        inner.authorized.retain(|_, r| r.thread_id != thread_id);
+        let Inner { authorized, remember, .. } = &mut *inner;
+        authorized.retain(|id, r| {
+            if r.thread_id != thread_id { return true; }
+            remember.remove(id);
+            false
+        });
         if forget_grants {
             inner.thread.remove(thread_id);
+            inner.saved.folders.retain(|(id, _, _)| id != thread_id);
+            self.persist(&inner.saved);
         }
     }
 
@@ -274,13 +297,28 @@ impl ConsentStore {
     pub fn revoke(&self, kind: GrantKind, name: &str) -> bool {
         let mut inner = self.lock();
         let removed = match kind {
+            GrantKind::Folder => {
+                let Ok((id, tool)) = serde_json::from_str::<(String, Option<String>)>(name) else {
+                    return false;
+                };
+                let matches = |t: &str, n: &str| t == id && tool.as_deref().is_none_or(|v| v == n);
+                let keep = |r: &ConsentRequest| r.origin != ToolOrigin::Builtin || !matches(&r.thread_id, &r.tool);
+                inner.asked.retain(|_, r| keep(r));
+                let Inner { authorized, remember, .. } = &mut *inner;
+                authorized.retain(|key, r| {
+                    if keep(r) { return true; }
+                    remember.remove(key);
+                    false
+                });
+                inner.saved.folders.retain(|(t, _, n)| !matches(t, n));
+                self.persist(&inner.saved);
+                return true;
+            }
             GrantKind::Server => inner.saved.servers.remove(name),
             GrantKind::Tool => inner.saved.tools.remove(name),
         };
-        let saved = removed.then(|| inner.saved.clone());
-        drop(inner);
-        if let Some(saved) = saved {
-            self.persist(&saved);
+        if removed {
+            self.persist(&inner.saved);
         }
         removed
     }
@@ -291,14 +329,17 @@ impl ConsentStore {
             return;
         }
         inner.saved.allow_all_mcp = allow;
-        let saved = inner.saved.clone();
-        drop(inner);
-        self.persist(&saved);
+        self.persist(&inner.saved);
     }
 }
 
 fn covered(inner: &Inner, req: &ConsentRequest) -> bool {
-    if req.strict || req.origin == ToolOrigin::Builtin {
+    if req.origin == ToolOrigin::Builtin {
+        return !req.strict && req.server.as_ref().is_some_and(|folder| {
+            inner.saved.folders.contains(&(req.thread_id.clone(), folder.clone(), req.tool.clone()))
+        });
+    }
+    if req.strict {
         return false;
     }
     if req.origin == ToolOrigin::Mcp && inner.saved.allow_all_mcp {
@@ -478,6 +519,39 @@ mod tests {
         assert!(s.consume("t1", "c1", "search", Some("web"), ToolOrigin::Mcp).is_ok());
         // Used up, the id is free again.
         assert_eq!(s.request(req("t1", "c1", "delete", Some("web"), ToolOrigin::Mcp)), Ok(Verdict::Ask));
+    }
+
+    #[test]
+    fn folder_grants_require_a_verified_execution_and_stay_scoped() {
+        let disk = Arc::new(Memory(Mutex::new(None)));
+        let s = ConsentStore::default();
+        s.set_persistence(disk.clone());
+        s.set_allow_all_mcp(true);
+        let builtin = ToolOrigin::Builtin;
+        let ask = |id, tool, folder| req("chat", id, tool, Some(folder), builtin);
+        assert_eq!(s.request(ask("1", "shell", "a")), Ok(Verdict::Ask));
+        assert!(s.answer("1", ConsentAnswer::AllowOnce));
+        s.consume("chat", "1", "shell", Some("a"), builtin).unwrap();
+        assert_eq!(s.request(ask("2", "shell", "a")), Ok(Verdict::Ask));
+        assert!(s.answer("2", ConsentAnswer::AllowThread));
+        assert!(s.consume("chat", "2", "shell", Some("b"), builtin).is_err());
+        assert_eq!(s.request(ask("3", "shell", "a")), Ok(Verdict::Ask));
+        assert!(s.answer("3", ConsentAnswer::AllowThread));
+        s.consume("chat", "3", "shell", Some("a"), builtin).unwrap();
+
+        let s = ConsentStore::default();
+        s.set_persistence(disk);
+        assert_eq!(s.request(ask("4", "shell", "a")), Ok(Verdict::Allowed));
+        assert_eq!(s.request(ask("5", "edit", "a")), Ok(Verdict::Ask));
+        assert_eq!(s.request(ask("6", "shell", "b")), Ok(Verdict::Ask));
+        assert_eq!(s.request(req("other", "7", "shell", Some("a"), builtin)), Ok(Verdict::Ask));
+        assert!(s.revoke(GrantKind::Folder, r#"["chat","shell"]"#));
+        assert!(s.consume("chat", "4", "shell", Some("a"), builtin).is_err());
+        assert_eq!(s.request(ask("8", "shell", "a")), Ok(Verdict::Ask));
+        assert!(s.revoke(GrantKind::Folder, r#"["chat",null]"#));
+        assert!(!s.answer("5", ConsentAnswer::AllowThread));
+        assert!(!s.answer("8", ConsentAnswer::AllowOnce));
+        assert!(s.saved().folders.is_empty());
     }
 
     #[test]

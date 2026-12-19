@@ -59,7 +59,7 @@ export default defineConfig(({ mode }) => {
       nodePolyfills({
         include: ['path'],
       }),
-      injectGoogleAnalytics(env.GA_MEASUREMENT_ID),
+      env.JAN_PERSONAL !== 'true' && injectGoogleAnalytics(env.GA_MEASUREMENT_ID),
     ],
     resolve: {
       alias: {
@@ -107,6 +107,7 @@ export default defineConfig(({ mode }) => {
       ),
       PLATFORM: JSON.stringify(process.env.TAURI_ENV_PLATFORM),
 
+      JAN_PERSONAL: JSON.stringify(env.JAN_PERSONAL === 'true'),
       VERSION: JSON.stringify(packageJson.version),
 
       POSTHOG_KEY: JSON.stringify(env.POSTHOG_KEY),

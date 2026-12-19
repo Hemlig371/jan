@@ -14,6 +14,7 @@ vi.mock('@/hooks/useCoworkConfig', () => ({
   useCoworkConfig: { getState: () => coworkConfig },
 }))
 
+import { dispatchCoworkMcp } from '../coworkMcp'
 import { dispatchCoworkTool } from '../coworkDispatch'
 import type { PendingToolCall } from '../coworkRunner'
 
@@ -38,6 +39,40 @@ describe('dispatchCoworkTool', () => {
   beforeEach(() => {
     executeAgentTool.mockReset()
     executeAgentTool.mockResolvedValue({ content: 'ok' })
+  })
+
+  it.each([true, false])('executes MCP only after Chat approval (%s)', async (approved) => {
+    const service = { callToolWithCancellation: vi.fn(() => ({
+      promise: Promise.resolve({ content: [{ text: 'ok' }] }),
+    })) }
+    const approvals = { requestApproval: vi.fn(async () => approved) }
+    const tool = { name: 'write', server: 'demo', generation: 3, inputSchema: {}, description: '' }
+    const mcp = call('mcp_0_demo_write')
+    const onMcp = () => dispatchCoworkMcp(
+      mcp, tool, 's1', service as never, approvals as never,
+      new AbortController().signal, () => true, false, 500
+    )
+    const result = await dispatchCoworkTool(mcp, ctx({ onMcp }))
+    expect(approvals.requestApproval).toHaveBeenCalledWith(
+      'c1', 'write', 's1', 'demo', { origin: 'mcp', strict: false }
+    )
+    expect(service.callToolWithCancellation).toHaveBeenCalledTimes(approved ? 1 : 0)
+    if (approved) {
+      expect(result.output).toBe('ok')
+      expect(service.callToolWithCancellation).toHaveBeenCalledWith(expect.objectContaining({
+        toolName: 'write', serverName: 'demo', serverGeneration: 3, maxOutputChars: 500,
+      }))
+    } else expect(result.isError).toBe(true)
+    expect(executeAgentTool).not.toHaveBeenCalled()
+  })
+
+  it('refuses MCP in plan mode and for a child without parent permissions', async () => {
+    const onMcp = vi.fn()
+    const mcp = call('mcp_0_demo_write')
+    expect((await dispatchCoworkTool(mcp, ctx({ planMode: true, onMcp }))).isError).toBe(true)
+    expect((await dispatchCoworkTool(mcp, ctx())).isError).toBe(true)
+    expect(onMcp).not.toHaveBeenCalled()
+    expect(executeAgentTool).not.toHaveBeenCalled()
   })
 
   // The scope is load-bearing: a Cowork conversation is a thread, and the

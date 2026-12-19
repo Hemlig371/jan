@@ -14,9 +14,8 @@ export const CHAT_FOLDER_TOOL_NAMES = new Set([
 ])
 
 /**
- * Calls that change the attached folder or run in it. With a folder attached
- * they are asked for on every call and no answer is saved: the shell can write
- * the folder as well as `write` and `edit` can. Reads run without asking.
+ * Calls that change the attached folder or run in it. Rust requires a
+ * scoped authorization even when the user remembered their decision.
  */
 const ASKED_WITH_FOLDER = new Set(['write', 'edit', 'shell'])
 

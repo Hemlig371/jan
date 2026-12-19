@@ -52,6 +52,7 @@ export const useAppUpdater = () => {
 
   const checkForUpdate = useCallback(
     async (resetRemindMeLater = false) => {
+      if (JAN_PERSONAL) return
       console.log('Checking for updates...')
 
       try {

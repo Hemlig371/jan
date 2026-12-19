@@ -103,6 +103,7 @@ export type ConsentAnswer = 'allow-once' | 'allow-thread' | 'allow-always' | 'de
 
 /** Configuration-level grants: the only ones saved between launches. */
 export interface SavedGrants {
+  folders?: [string, string, string][]
   allowAllMcp: boolean
   /** MCP servers trusted whole. */
   servers: string[]
@@ -110,4 +111,4 @@ export interface SavedGrants {
   tools: string[]
 }
 
-export type GrantKind = 'server' | 'tool'
+export type GrantKind = 'server' | 'tool' | 'folder'

@@ -99,6 +99,10 @@ import { CoworkRunNotice } from '@/containers/CoworkRunNotice'
 import { CoworkAskCard } from '@/containers/CoworkAskCard'
 import { CoworkChatTransport } from '@/lib/coworkTransport'
 import { getCoworkEnvironment } from '@/lib/coworkEnv'
+import { dispatchCoworkMcp } from '@/lib/coworkMcp'
+import { deriveToolOutputCap } from '@/lib/context-manager'
+import { useToolApprovalRequests } from '@/hooks/useToolApprovalRequests'
+import { useToolAvailable } from '@/hooks/useToolAvailable'
 import { dispatchCoworkTool } from '@/lib/coworkDispatch'
 import { applyTodoOp, renderTodoResult } from '@/lib/coworkTodo'
 import { parseAskRequest, renderAskResult } from '@/lib/coworkAsk'
@@ -698,7 +702,9 @@ export function CoworkPage() {
         readOnlyFolder: current?.folder ?? null,
       }
       const transport = new CoworkChatTransport(sid, runConfig)
-      await transport.refreshTools()
+      // Personal routes MCP after sendMessages has the user text and model.
+      if (!JAN_PERSONAL) await transport.refreshTools()
+      const ctxLen = selectedModel.settings?.ctx_len?.controller_props?.value
 
       // Owned by this request: children cannot outlive the run whose signal
       // aborts them, so a fresh inbox per run can never hold a stale ping.
@@ -775,13 +781,25 @@ export function CoworkPage() {
               trigger: 'submit-message',
               messageId: undefined,
             } as any),
-          dispatch: (call) =>
+          dispatch: (call, signal) =>
             // Timed through the shared runtime store, which is what puts a
             // ticking duration on the tool's own card. Calls run one at a time
             // here, so each is its own queue of one.
             withToolTiming(call.toolCallId, () =>
               dispatchCoworkTool(call, {
                 sessionId: sid,
+                onMcp: (call) => {
+                  const tool = transport.mcpTools.get(call.toolName)
+                  return dispatchCoworkMcp(
+                    call, tool, sid, serviceHub.mcp(), useToolApprovalRequests.getState(),
+                    signal,
+                    () => !!tool && !runConfig.planMode &&
+                      useCoworkSessions.getState().sessions.find((s) => s.id === sid)?.planMode !== true &&
+                      !useToolAvailable.getState().isToolDisabled(tool.server, tool.name),
+                    Boolean(runProvider?.source),
+                    deriveToolOutputCap(typeof ctxLen === 'number' ? ctxLen : undefined)
+                  )
+                },
                 readOnlyFolder: current?.folder ?? null,
                 planMode: runConfig.planMode,
                 failedReadPaths,

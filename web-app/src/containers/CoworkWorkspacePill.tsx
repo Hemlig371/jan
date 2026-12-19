@@ -1,3 +1,5 @@
+import { useState } from 'react'
+import { consentRevoke, consentSaved } from '@janhq/tauri-plugin-agent-tools-api'
 import { Folder, FolderPlus, GitBranch, PencilLine } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -20,6 +22,7 @@ type Props = {
   onDetach: () => void
   /** Replaces the default access note for an attached folder: chat asks
    * before every change, Cowork does not. */
+  chatId?: string
   footnote?: string
 }
 
@@ -40,10 +43,17 @@ export function CoworkWorkspacePill({
   gitBranch,
   onAttach,
   onDetach,
+  chatId,
   footnote,
 }: Props) {
   const { t } = useTranslation()
   const serviceHub = useServiceHub()
+  const [grants, setGrants] = useState<string[]>([])
+  const refreshGrants = async () => {
+    if (!chatId) return
+    const saved = await consentSaved()
+    setGrants((saved.folders ?? []).filter(([id]) => id === chatId).map(([, , tool]) => tool))
+  }
   const folderName = folder ? basenameOf(folder) : null
 
   const notifyWorkspaceActionError = (
@@ -90,7 +100,10 @@ export function CoworkWorkspacePill({
   }
 
   return (
-    <Popover>
+    <Popover onOpenChange={(open) => {
+      if (open) void refreshGrants().catch((e) => toast.error(String(e)))
+      else setGrants([])
+    }}>
       <PopoverTrigger asChild>
         <Button
           variant="ghost"
@@ -170,6 +183,14 @@ export function CoworkWorkspacePill({
             : t('common:workspace.footnoteEmpty')}
         </p>
 
+        {chatId && grants.map((tool) => (
+          <Button key={tool} variant="ghost" size="sm" onClick={() =>
+            void consentRevoke('folder', JSON.stringify([chatId, tool]))
+              .then(refreshGrants).catch((e) => toast.error(String(e)))
+          }>
+            {t('tools:toolApproval.revokeFolder', { tool })}
+          </Button>
+        ))}
         <div className="mt-3 flex items-center gap-2">
           {folder ? (
             <>

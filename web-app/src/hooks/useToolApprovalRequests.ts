@@ -13,6 +13,7 @@ export type PendingApproval = {
   threadId: string
   /** MCP server the tool belongs to, so the prompt can offer to trust it. */
   serverName?: string
+  folder?: string | null
   /** Asked for this call alone; see `ApprovalOptions.strict`. */
   strict?: boolean
   /** See `ApprovalOptions.origin`. */
@@ -21,6 +22,7 @@ export type PendingApproval = {
 }
 
 export type ApprovalOptions = {
+  folder?: string | null
   /**
    * Ask, whatever "allow all MCP" or a saved grant says, and save no grant
    * from the answer. For a call made by a model an extension serves
@@ -84,7 +86,7 @@ export const useToolApprovalRequests = create<ToolApprovalRequestsState>()(
         threadId,
         callId: toolCallId,
         tool: toolName,
-        server: serverName,
+        server: options?.folder ?? serverName,
         origin,
         strict,
       }).catch((error) => {
@@ -110,6 +112,7 @@ export const useToolApprovalRequests = create<ToolApprovalRequestsState>()(
               toolName,
               threadId,
               serverName,
+              folder: options?.folder,
               strict,
               extension: origin === 'extension',
               resolve,

@@ -822,8 +822,12 @@ fn resolve_workspace_root(
     }
 }
 
-/// Built-in tools that can change a folder attached to a chat: asked for on
-/// every call, never saved.
+/// Bind a built-in approval to the selected path, resolved root and access mode.
+fn folder_scope(folder: &str, roots: &[PathBuf], writable: bool) -> Result<String, String> {
+    let path = roots.first().and_then(|p| p.to_str()).ok_or("Invalid chat folder")?;
+    serde_json::to_string(&(folder, path, writable)).map_err(|e| e.to_string())
+}
+
 const CHAT_FOLDER_ASKED: [&str; 3] = ["write", "edit", crate::tools::SHELL_TOOL];
 
 /// Execute one built-in tool.
@@ -992,24 +996,29 @@ async fn execute_tool_inner(
         Some((folder, writable)) => (folder, writable),
         None => (read_only_project, project_writable.unwrap_or(false)),
     };
-    // With a folder attached to a chat, a call that can change it runs only on
-    // the user's answer for that one call (see `consent`).
-    if is_chat && read_only_project.is_some() && CHAT_FOLDER_ASKED.contains(&name.as_str())
-    {
-        crate::consent::store().consume(
-            &thread_id,
-            call_id.as_deref().unwrap_or_default(),
-            &name,
-            None,
-            crate::consent::ToolOrigin::Builtin,
-        )?;
-    }
     let attached = attach_folder(
         read_only_project.as_deref(),
         &sandbox,
         &data_folder,
         writable,
     )?;
+    // With a folder attached to a chat, a call that can change it runs only on
+    // the user's answer for that one call (see `consent`).
+    if is_chat && read_only_project.is_some() && CHAT_FOLDER_ASKED.contains(&name.as_str())
+    {
+        let scope = if option_env!("JAN_PERSONAL").is_some() {
+            Some(folder_scope(read_only_project.as_deref().unwrap_or_default(), &attached, writable)?)
+        } else {
+            None
+        };
+        crate::consent::store().consume(
+            &thread_id,
+            call_id.as_deref().unwrap_or_default(),
+            &name,
+            scope.as_deref(),
+            crate::consent::ToolOrigin::Builtin,
+        )?;
+    }
     let (root, read_roots, write_roots) = resolve_workspace_root(sandbox, attached, writable);
     let tool = lookup(&name)
         .ok_or_else(|| AgentToolsError::from(format!("unknown built-in tool '{name}'")))?;
@@ -1280,8 +1289,24 @@ fn output_sink(
 /// already pending under other parameters is refused.
 #[tauri::command]
 pub async fn consent_request(
-    request: crate::consent::ConsentRequest,
+    mut request: crate::consent::ConsentRequest,
 ) -> Result<crate::consent::Verdict, AgentToolsError> {
+    if option_env!("JAN_PERSONAL").is_some() && request.origin == crate::consent::ToolOrigin::Builtin {
+        let data = workspace::host_data_folder("");
+        let sandbox = workspace::ensure_thread_workspace(&data, &request.thread_id).await?;
+        let Some((Some(folder), writable)) = chat_folder_record(&data, &request.thread_id)? else {
+            return Err("Chat folder detached".to_string().into());
+        };
+        if !CHAT_FOLDER_ASKED.contains(&request.tool.as_str())
+            || request.server.as_deref() != Some(folder.as_str())
+        {
+            return Err("Chat folder or tool changed".to_string().into());
+        }
+        let roots = attach_folder(Some(&folder), &sandbox, &data, writable)?;
+        // Built-ins have no server. Bind their authorization to the validated
+        // root and access mode in the existing origin-specific scope field.
+        request.server = Some(folder_scope(&folder, &roots, writable)?);
+    }
     Ok(crate::consent::store().request(request)?)
 }
 
@@ -1304,6 +1329,9 @@ pub async fn consent_consume(
     server: Option<String>,
     origin: crate::consent::ToolOrigin,
 ) -> Result<(), AgentToolsError> {
+    if option_env!("JAN_PERSONAL").is_some() && origin == crate::consent::ToolOrigin::Builtin {
+        return Err("Built-in authorization requires execution".to_string().into());
+    }
     Ok(crate::consent::store().consume(&thread_id, &call_id, &tool, server.as_deref(), origin)?)
 }
 

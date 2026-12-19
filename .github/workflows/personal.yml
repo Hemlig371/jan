@@ -1,0 +1,22 @@
+name: Jan Personal
+on:
+  workflow_dispatch:
+    inputs:
+      engine:
+        type: choice
+        default: vulkan
+        options: [vulkan, cuda13-vulkan]
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    if: github.ref == 'refs/heads/personal'
+    uses: ./.github/workflows/template-tauri-build-windows-x64-external.yml
+    with:
+      ref: ${{ github.sha }}
+      new_version: 0.8.8-${{ github.run_number }}
+      channel: nightly
+      personal: true
+      engine_variant: ${{ inputs.engine }}

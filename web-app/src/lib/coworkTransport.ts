@@ -1,3 +1,5 @@
+import type { MCPTool } from '@/types/completion'
+import { useToolAvailable } from '@/hooks/useToolAvailable'
 import type { Tool } from 'ai'
 import { CustomChatTransport } from '@/lib/custom-chat-transport'
 import { useCoworkRun } from '@/hooks/useCoworkRun'
@@ -112,13 +114,13 @@ export class CoworkChatTransport extends CustomChatTransport {
   }
 
   /**
-   * The set actually advertised this run, for narrowing a subagent's tools.
+   * Only the built-ins advertised this run may be passed to subagents.
    *
    * A child's allowlist intersects with this rather than with the full built-in
    * list, so plan mode and a withheld `shell` propagate to children for free.
    */
   get advertisedTools(): Record<string, Tool> {
-    return this.frozenTools ?? this.tools
+    return this.builtTools ?? {} // Children inherit only built-ins.
   }
 
   /** Cowork shares slot 0 with the main chat, under a thread identity of its
@@ -158,7 +160,9 @@ export class CoworkChatTransport extends CustomChatTransport {
    */
   protected override assertSendable(): void {}
 
-  override async refreshTools(): Promise<void> {
+  readonly mcpTools = new Map<string, MCPTool>()
+
+  override async refreshTools(signal?: AbortSignal): Promise<void> {
     // Frozen means frozen: once a run is under way the advertised set is fixed
     // even if the config changed, because rebuilding it would change the tool
     // JSON and discard the prompt prefix on the next of this turn's many
@@ -173,14 +177,23 @@ export class CoworkChatTransport extends CustomChatTransport {
     this.environment = await getCoworkEnvironment()
     const sig = coworkToolSignature(this.config, sandboxEnforces())
     // Between runs, skip the rebuild when nothing that shapes the set changed.
-    if (this.builtTools && this.builtSig === sig) {
-      this.frozenTools = this.builtTools
-      this.tools = this.builtTools
-      return
+    if (!this.builtTools || this.builtSig !== sig) {
+      this.builtTools = await buildCoworkTools(this.config)
+      this.builtSig = sig
     }
-    const tools = await buildCoworkTools(this.config)
-    this.builtTools = tools
-    this.builtSig = sig
+    const tools = { ...this.builtTools }
+    this.mcpTools.clear()
+    if (JAN_PERSONAL && !this.config.planMode &&
+        this.getModelSelection().selectedModel?.capabilities?.includes('tools')) {
+      const disabled = useToolAvailable.getState().getDisabledTools()
+      await this.addMcpTools(tools, disabled, signal, (tool) => {
+        if (!tool.server || tool.server === 'Jan Browser MCP') return
+        const label = `${tool.server}_${tool.name}`.replace(/[^a-zA-Z0-9_-]/g, '_')
+        const name = `mcp_${this.mcpTools.size}_${label}`.slice(0, 64)
+        this.mcpTools.set(name, tool)
+        return name
+      })
+    }
     this.frozenTools = tools
     this.tools = tools
   }

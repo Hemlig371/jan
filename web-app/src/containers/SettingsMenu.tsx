@@ -222,7 +222,7 @@ const SettingsMenu = () => {
       isEnabled: true,
       icon: IconCpu,
     },
-    { title: 'common:privacy', route: route.settings.privacy, icon: IconLock },
+    ...(!JAN_PERSONAL ? [{ title: 'common:privacy', route: route.settings.privacy, icon: IconLock }] : []),
     {
       title: 'common:extensions',
       route: route.settings.extensions,

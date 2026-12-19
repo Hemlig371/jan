@@ -1187,77 +1187,7 @@ export class CustomChatTransport implements ChatTransport<UIMessage> {
         }
       }
 
-      // Load MCP tools — route through the orchestrator when available so only
-      // relevant servers are queried instead of all of them.
-      try {
-        const mcpService = this.serviceHub.mcp()
-        let mcpTools: MCPTool[]
-        const mcpSettings = useMCPServers.getState().settings
-        const routingEnabled = mcpSettings.enableSmartToolRouting
-
-        if (
-          routingEnabled &&
-          mcpService.getToolsForServers &&
-          mcpService.getServerSummaries
-        ) {
-          const summaries = await mcpService.getServerSummaries!()
-          const routedSig = JSON.stringify({
-            servers: summaries.map((s) => s.name).sort(),
-            disabled: [...disabledToolKeys].sort(),
-          })
-          if (this.frozenRoutedTools && this.frozenRoutedSig === routedSig) {
-            mcpTools = this.frozenRoutedTools
-          } else {
-            const routerModel =
-              mcpSettings.useLightweightRouterModel &&
-              mcpSettings.routerModelProvider.trim() &&
-              mcpSettings.routerModelId.trim()
-                ? (await this.resolveRouterModel(mcpSettings)) ?? this.model
-                : this.model
-            mcpTools = await mcpOrchestrator.getRelevantTools(
-              this.lastUserMessage,
-              {
-                getTools: () => mcpService.getTools(),
-                getToolsForServers: (names) =>
-                  mcpService.getToolsForServers!(names),
-                getServerSummaries: () => Promise.resolve(summaries),
-              },
-              disabledToolKeys,
-              {
-                routerModel,
-                abortSignal,
-              }
-            )
-            this.frozenRoutedTools = mcpTools
-            this.frozenRoutedSig = routedSig
-          }
-        } else {
-          mcpTools = await mcpService.getTools()
-        }
-
-        if (Array.isArray(mcpTools) && mcpTools.length > 0) {
-          const seenBy = new Map<string, string>()
-          mcpTools.forEach((tool) => {
-            const serverName = tool.server || 'unknown'
-            if (isToolDisabled(serverName, tool.name)) return
-            const prevServer = seenBy.get(tool.name)
-            if (prevServer && prevServer !== serverName) {
-              console.warn(
-                `[tools] MCP tool name collision: "${tool.name}" exposed by both "${prevServer}" and "${serverName}". Using "${serverName}".`
-              )
-            }
-            seenBy.set(tool.name, serverName)
-            toolsRecord[tool.name] = {
-              description: tool.description,
-              inputSchema: jsonSchema(
-                normalizeToolInputSchema(tool.inputSchema as Record<string, unknown>)
-              ),
-            } as Tool
-          })
-        }
-      } catch (error) {
-        console.warn('Failed to load MCP tools:', error)
-      }
+      await this.addMcpTools(toolsRecord, disabledToolKeys, abortSignal)
 
       // Native web tools, provided by the websearch plugin (not an MCP server).
       // Advertised whenever the user has web search enabled.
@@ -1313,6 +1243,89 @@ export class CustomChatTransport implements ChatTransport<UIMessage> {
     }
 
     this.tools = toolsRecord
+  }
+
+  protected async addMcpTools(
+    toolsRecord: Record<string, Tool>,
+    disabledToolKeys: string[],
+    abortSignal?: AbortSignal,
+    alias?: (tool: MCPTool) => string | undefined
+  ) {
+    if (this.serviceHub) {
+      // Load MCP tools — route through the orchestrator when available so only
+      // relevant servers are queried instead of all of them.
+      try {
+        const mcpService = this.serviceHub.mcp()
+        let mcpTools: MCPTool[]
+        const mcpSettings = useMCPServers.getState().settings
+        const routingEnabled = mcpSettings.enableSmartToolRouting
+
+        if (
+          routingEnabled &&
+          mcpService.getToolsForServers &&
+          mcpService.getServerSummaries
+        ) {
+          const summaries = await mcpService.getServerSummaries!()
+          const routedSig = JSON.stringify({
+            servers: summaries.map((s) => s.name).sort(),
+            disabled: [...disabledToolKeys].sort(),
+          })
+          if (this.frozenRoutedTools && this.frozenRoutedSig === routedSig) {
+            mcpTools = this.frozenRoutedTools
+          } else {
+            const routerModel =
+              mcpSettings.useLightweightRouterModel &&
+              mcpSettings.routerModelProvider.trim() &&
+              mcpSettings.routerModelId.trim()
+                ? (await this.resolveRouterModel(mcpSettings)) ?? this.model
+                : this.model
+            mcpTools = await mcpOrchestrator.getRelevantTools(
+              this.lastUserMessage,
+              {
+                getTools: () => mcpService.getTools(),
+                getToolsForServers: (names) =>
+                  mcpService.getToolsForServers!(names),
+                getServerSummaries: () => Promise.resolve(summaries),
+              },
+              disabledToolKeys,
+              {
+                routerModel,
+                abortSignal,
+              }
+            )
+            this.frozenRoutedTools = mcpTools
+            this.frozenRoutedSig = routedSig
+          }
+        } else {
+          mcpTools = await mcpService.getTools()
+        }
+
+        if (Array.isArray(mcpTools) && mcpTools.length > 0) {
+          const seenBy = new Map<string, string>()
+          mcpTools.forEach((tool) => {
+            const serverName = tool.server || 'unknown'
+            if (disabledToolKeys.includes(`${serverName}::${tool.name}`)) return
+            const name = alias ? alias(tool) : tool.name
+            if (!name) return
+            const prevServer = seenBy.get(tool.name)
+            if (!alias && prevServer && prevServer !== serverName) {
+              console.warn(
+                `[tools] MCP tool name collision: "${tool.name}" exposed by both "${prevServer}" and "${serverName}". Using "${serverName}".`
+              )
+            }
+            seenBy.set(tool.name, serverName)
+            toolsRecord[name] = {
+              description: tool.description,
+              inputSchema: jsonSchema(
+                normalizeToolInputSchema(tool.inputSchema as Record<string, unknown>)
+              ),
+            } as Tool
+          })
+        }
+      } catch (error) {
+        console.warn('Failed to load MCP tools:', error)
+      }
+    }
   }
 
   private async resolveRouterModel(settings: {
