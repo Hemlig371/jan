@@ -3,13 +3,10 @@ on:
   workflow_dispatch:
   # On main, only what engine-prebuilt.sh hashes into its key or what
   # provisions the toolchain it reads, so the prebuilt is re-saved as soon as
-  # its key moves. Paths are not evaluated for tags, which still always run.
+  # its key moves. Personal release tags do not rebuild the engine.
   push:
     branches:
       - main
-    tags:
-      - 'v*'
-      - '!*-personal'
     paths:
       - .github/workflows/engine-build.yml
       - .github/actions/setup-engine-toolchain/action.yml
