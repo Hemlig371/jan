@@ -351,7 +351,20 @@ export const ChainOfThoughtText = memo(
       {...props}
     >
       <div className="ml-2 pl-4 border-l-2 border-dotted">
-        <Streamdown components={{ img: MarkdownImage }} animate={true} animationDuration={500}>
+        <Streamdown
+          components={{
+            img: ({ src, alt, title, className }) => (
+              <MarkdownImage
+                src={typeof src === 'string' ? src : undefined}
+                alt={typeof alt === 'string' ? alt : undefined}
+                title={typeof title === 'string' ? title : undefined}
+                className={typeof className === 'string' ? className : undefined}
+              />
+            ),
+          }}
+          animate={true}
+          animationDuration={500}
+        >
           {children}
         </Streamdown>
       </div>
