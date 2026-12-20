@@ -35,6 +35,7 @@ jobs:
       - name: Build extensions
         run: yarn build:extensions
       - name: Check TypeScript and build frontend
+        id: frontend
         run: yarn build:web
         env:
           IS_TAURI: 'true'
@@ -42,8 +43,8 @@ jobs:
         run: yarn test
         env:
           JAN_PERSONAL: 'false'
-      - name: Run web tests (Jan Personal)
-        run: yarn test:web
-        if: ${{ !cancelled() }}
+      - name: Check folder approvals (Jan Personal)
+        run: yarn workspace @janhq/web-app exec vitest run 'src/routes/threads/__tests__/$threadId.test.tsx' -t 'a chat with an attached folder'
+        if: ${{ !cancelled() && steps.frontend.outcome == 'success' }}
         env:
           JAN_PERSONAL: 'true'

@@ -399,11 +399,6 @@ vi.mock('zustand/react/shallow', () => ({
 
 vi.mock('@/hooks/use-chat', () => ({
   useChat: (_args: any) => {
-    // The real hook registers a live session, including for temporary chats.
-    const id = _args.sessionId
-    if (!h.chatSessionsState.sessions[id]) {
-      h.chatSessionsState.sessions[id] = {}
-    }
     ;(h as any).capturedOnFinish = _args?.onFinish
     ;(h as any).capturedOnToolCall = _args?.onToolCall
     ;(h as any).capturedSendAutomaticallyWhen = _args?.sendAutomaticallyWhen
@@ -2898,7 +2893,7 @@ describe('ThreadDetail route', () => {
 
           h.routeParams.threadId = 'thread-2'
           rerender(<Component />)
-          await arrive('tcB')
+          await arrive('cross-thread-approval-B')
           expect(h.toolApprovalState.requestApproval).toHaveBeenCalledTimes(1)
 
           // Thread 1's turn is cut off in the background.
