@@ -1,0 +1,17 @@
+name: Jan Personal macOS (Apple Silicon)
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    if: github.ref == 'refs/heads/personal'
+    uses: ./.github/workflows/template-tauri-build-macos-external.yml
+    with:
+      ref: ${{ github.sha }}
+      new_version: 0.8.8-${{ github.run_number }}
+      channel: nightly
+      personal: true
+      engine_variant: metal

@@ -15,6 +15,9 @@ on:
         type: string
         default: 'nightly'
         description: 'The channel to use for this job'
+      personal:
+        type: boolean
+        default: false
       runner:
         required: false
         type: string
@@ -58,6 +61,7 @@ jobs:
           cargo install ctoml
 
       - name: Set up Xcode version
+        if: ${{ !inputs.personal }}
         run: sudo xcode-select -s /Applications/Xcode_26.2.app/Contents/Developer
 
       - name: Update app version
@@ -86,6 +90,22 @@ jobs:
             .github/scripts/rename-workspace.sh ./package.json ${{ inputs.channel }}
           fi
 
+      - name: Configure Jan Personal for Apple Silicon
+        if: inputs.personal
+        shell: bash
+        run: |
+          test "$(uname -m)" = arm64
+          xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
+          echo "JAN_PERSONAL=true" >> "$GITHUB_ENV"
+          echo "AUTO_UPDATER_DISABLED=true" >> "$GITHUB_ENV"
+          jq '.scripts["build:tauri:darwin"] |= sub("universal-apple-darwin"; "aarch64-apple-darwin")' package.json > personal.json
+          mv personal.json package.json
+          cd src-tauri
+          jq '.productName = "Jan Personal" | .identifier = "com.personal.jan" | .plugins.updater.endpoints = []' tauri.conf.json > personal.json
+          mv personal.json tauri.conf.json
+          jq '.app.windows[0].title = "Jan Personal" | .bundle.macOS.signingIdentity = "-"' tauri.macos.conf.json > personal.json
+          mv personal.json tauri.macos.conf.json
+
       - name: Config Yarn
         run: |
           corepack enable
@@ -97,7 +117,7 @@ jobs:
       # the only backend worth shipping on macOS, and it needs nothing beyond
       # Xcode.
       - name: Set up the llama.cpp engine toolchain
-        uses: $/.github/actions/setup-engine-toolchain
+        uses: ./.github/actions/setup-engine-toolchain
         with:
           variant: ${{ inputs.engine_variant }}
 
@@ -111,6 +131,7 @@ jobs:
       # The bundle is universal but the engine build is host-arch, so name the
       # slice that is actually covered instead of shipping the gap silently.
       - name: Report the engine's architecture coverage
+        if: ${{ !inputs.personal }}
         shell: bash
         run: |
           archs=$(lipo -archs src-tauri/resources/bin/jan-llama-worker)
@@ -122,7 +143,31 @@ jobs:
             esac
           done
 
+      - name: Verify Personal bundle and checksum DMG
+        if: inputs.personal
+        shell: bash
+        run: |
+          cd src-tauri/target/aarch64-apple-darwin/release/bundle
+          app="macos/Jan Personal.app/Contents"
+          test "$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")" = com.personal.jan
+          exe=$(plutil -extract CFBundleExecutable raw "$app/Info.plist")
+          test "$(lipo -archs "$app/MacOS/$exe")" = arm64
+          test "$(lipo -archs "$app/Resources/resources/bin/jan-llama-worker")" = arm64
+          cd dmg
+          for file in *.dmg; do
+            shasum -a 256 "$file" > "$file.sha256"
+          done
+
+      - name: Upload Personal DMG
+        if: inputs.personal
+        uses: actions/upload-artifact@v4.6.2
+        with:
+          name: jan-personal-mac-arm64-${{ inputs.new_version }}
+          if-no-files-found: error
+          path: ./src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg*
+
       - name: Upload Artifact
+        if: ${{ !inputs.personal }}
         uses: actions/upload-artifact@v4.6.2
         with:
           name: jan-${{ inputs.channel }}-mac-universal-${{ inputs.new_version }}.dmg
