@@ -34,6 +34,8 @@ on:
 jobs:
   build-windows-x64-external:
     runs-on: ${{ inputs.runner }}
+    env:
+      USE_PERSONAL_WORKER: ${{ inputs.personal && inputs.engine_variant == 'cuda13-vulkan' }}
     steps:
       - name: Getting the repo
         uses: actions/checkout@v6.0.2
@@ -173,14 +175,35 @@ jobs:
       # both carry. Vulkan covers AMD, Intel and NVIDIA here through one
       # driver-provided backend; a CUDA variant needs a toolkit on the runner.
       - name: Set up the llama.cpp engine toolchain
+        if: env.USE_PERSONAL_WORKER != 'true'
         uses: ./.github/actions/setup-engine-toolchain
         with:
           variant: ${{ inputs.engine_variant }}
 
+      - name: Stage verified Jan worker (CUDA 13 + Vulkan)
+        if: env.USE_PERSONAL_WORKER == 'true'
+        shell: pwsh
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP 'worker.zip'
+          $url = 'https://github.com/Hemlig371/jan/releases/download/engine-b12359/jan-llama-worker-windows-x64-cuda13.zip'
+          $sha = '2b9ffff8644f9251eaaa6d4b71304bd0c9117b43d1ddfa548d6d5e1c7f907e3b'
+          Invoke-WebRequest -Uri $url -OutFile $zip
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $sha) { throw 'Worker SHA-256 mismatch' }
+          Expand-Archive -Path $zip -DestinationPath src-tauri/resources/bin -Force
+          foreach ($file in 'jan-llama-worker.exe', 'ggml-cuda.dll', 'ggml-vulkan.dll') {
+            if (!(Test-Path "src-tauri/resources/bin/$file" -PathType Leaf)) { throw "Missing $file" }
+          }
+
       - name: Build app
         shell: bash
         run: |
-          make build
+          if [[ "$USE_PERSONAL_WORKER" == true ]]; then
+            # Same targets as make build, skipping only build-engine.
+            make install-and-build install-rust-targets
+            yarn build
+          else
+            make build
+          fi
 
       - name: Hash unsigned installer
         if: inputs.personal
