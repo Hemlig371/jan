@@ -282,7 +282,7 @@ function ProviderDetail() {
 
   const autoCatalogAttempted = useRef<Set<string>>(new Set())
   useEffect(() => {
-    if (!provider) return
+    if (!provider?.active) return
     if (!supportsRemoteCatalog(provider)) return
     if (provider.models.length > 0) return
     if (!providerHasRemoteApiKeys(provider)) return
@@ -292,7 +292,7 @@ function ProviderDetail() {
     // handleRefreshModels closes over the latest provider; only watch the
     // signals that decide whether auto-fetch should fire.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [provider?.provider, provider?.api_key, provider?.models.length])
+  }, [provider?.provider, provider?.active, provider?.api_key, provider?.models.length])
 
   const commitApiKeysDraft = useCallback(() => {
     if (!provider) return

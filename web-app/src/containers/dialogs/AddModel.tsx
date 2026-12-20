@@ -33,7 +33,7 @@ export const DialogAddModel = ({ provider, trigger }: DialogAddModelProps) => {
 
   // Fetch models from provider API (API key is optional)
   const { models, loading, error, refetch } = useProviderModels(
-    provider.base_url ? provider : undefined
+    open && provider.base_url ? provider : undefined
   )
 
   // Handle form submission

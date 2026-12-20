@@ -19,7 +19,8 @@ export const useProviderModels = (provider?: ModelProvider): UseProviderModelsSt
   const prevProviderKey = useRef<string>('')
   const requestIdRef = useRef(0)
 
-  const fetchModels = useCallback(async () => {
+  const fetchModels = useCallback(async (manual = false) => {
+    const currentRequestId = ++requestIdRef.current
     if (!provider || !provider.base_url) {
       // Clear models if provider is invalid (base_url is required, api_key is optional)
       setModels([])
@@ -43,10 +44,15 @@ export const useProviderModels = (provider?: ModelProvider): UseProviderModelsSt
     // Check cache first
     if (cached && Date.now() - cached.timestamp < CACHE_DURATION) {
       setModels(cached.models)
+      setLoading(false)
+      setError(null)
       return
     }
 
-    const currentRequestId = ++requestIdRef.current
+    if (!provider.active && !manual) {
+      setLoading(false)
+      return
+    }
     setLoading(true)
     setError(null)
 
@@ -76,7 +82,7 @@ export const useProviderModels = (provider?: ModelProvider): UseProviderModelsSt
     if (provider) {
       const cacheKey = `${provider.provider}-${provider.base_url}`
       modelsCache.delete(cacheKey)
-      fetchModels()
+      fetchModels(true)
     }
   }, [provider, fetchModels])
 

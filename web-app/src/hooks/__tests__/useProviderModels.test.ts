@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { renderHook, waitFor } from '@testing-library/react'
+import { act, renderHook, waitFor } from '@testing-library/react'
 import { useProviderModels } from '../useProviderModels'
 import { useServiceHub } from '@/hooks/useServiceHub'
 
@@ -56,6 +56,16 @@ describe('useProviderModels', () => {
     const providerWithoutUrl = { ...mockProvider, base_url: undefined }
     renderHook(() => useProviderModels(providerWithoutUrl))
     expect(fetchModelsSpy).not.toHaveBeenCalled()
+  })
+
+  it('only refreshes an inactive provider manually', async () => {
+    const provider = { ...mockProvider, active: false, provider: 'inactive' }
+    fetchModelsSpy.mockResolvedValueOnce(['manual'])
+    const { result } = renderHook(() => useProviderModels(provider))
+    expect(fetchModelsSpy).not.toHaveBeenCalled()
+    await act(async () => result.current.refetch())
+    expect(fetchModelsSpy).toHaveBeenCalledOnce()
+    expect(result.current.models).toEqual(['manual'])
   })
 
   it('should fetch and sort models', async () => {
