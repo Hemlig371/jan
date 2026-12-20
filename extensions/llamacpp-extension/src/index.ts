@@ -178,7 +178,7 @@ type PersistedModelState = {
 }
 
 const MODEL_PROVIDER_STORE_KEY = 'model-provider'
-const EMBEDDER_BOOTSTRAP_KEY = 'llamacpp-embedder-bootstrapped'
+class EmbedderDeferred extends Error {}
 /** Set once the user has agreed to the first-run download. */
 const SETUP_CONSENT_KEY = 'llamacpp-first-run-setup-started'
 const FALLBACK_EMBEDDING_MODEL_ID = 'sentence-transformer-mini'
@@ -210,6 +210,7 @@ const DEFAULT_TIMEOUT = 600
 const EMBEDDING_PROBE_TEXT = 'jan setup embedding probe'
 
 export interface EmbeddingModelReport {
+ deferred?: boolean
  status: ReadinessStatus
  modelId?: string
  dimension?: number
@@ -445,16 +446,7 @@ export default class llamacpp_extension extends AIEngine implements EmbeddingEng
  private pendingDownloads: Map<string, Promise<void>> = new Map()
  /** Keyed by modelId; two imports of one model would cancel each other. */
  private pendingImports: Map<string, Promise<void>> = new Map()
- private embedderBootstrapError?: string
- /**
-  * True while the fallback embedder is being fetched.
-  *
-  * The old readiness gate keyed off "no backend selected yet", which happened
-  * to cover this window on a fresh install. The engine ships with the app now,
-  * so that proxy is gone and this is the direct signal -- without it, a normal
-  * first-run download is reported as a failed embedding check.
-  */
- private embedderBootstrapping = false
+ private embedderDownload?: Promise<void>
  private loadingModels = new Map<string, Promise<SessionInfo>>() // Track loading promises
 
  private enginePort?: number
@@ -531,10 +523,7 @@ export default class llamacpp_extension extends AIEngine implements EmbeddingEng
   await this.migrateSeededCtxSize()
 
   // Deferred off onLoad so the UI unblocks; performLoad awaits it via
-  // ensureEngineReady(). The engine is bundled with the app now, so there is
-  // no backend catalog fetch and no hundreds-of-megabytes download to ask
-  // consent for -- only the fallback embedder, which bootstrapDefaultEmbedder
-  // still gates on setup consent.
+  // ensureEngineReady(). Embeddings are provisioned only on demand.
   this.backgroundInit = this.ensureProvisioned()
  }
 
@@ -563,7 +552,7 @@ export default class llamacpp_extension extends AIEngine implements EmbeddingEng
  }
 
  /**
-  * Starts the engine, then installs the fallback embedder. Single-flight:
+  * Starts the engine. Single-flight:
   * startup, the setup screen and the first model load can all ask for it, and
   * only one run happens.
   *
@@ -579,68 +568,40 @@ export default class llamacpp_extension extends AIEngine implements EmbeddingEng
     logger.error('Engine failed to start during provisioning:', e)
     this.reportMissingLibrariesFromError(e)
    }
-   await this.bootstrapDefaultEmbedder()
   })()
   this.backgroundInit = this.provisioning
   return this.provisioning
  }
 
- /**
-  * One-shot startup install of the fallback embedder so the router reserves
-  * the +1 embedding slot from its first start instead of importing the model
-  * mid-session on the first RAG call. Runs after the router is up so the
-  * download never delays chat availability; the import's preset refresh then
-  * resizes models_max via an idle restart (nothing is loaded yet at startup).
-  * The persisted flag keeps this from resurrecting a model the user deleted,
-  * and is only set on success so a failed download retries next launch.
-  */
+ /** Only called on demand. A cancelled import can resolve without installing. */
  private async bootstrapDefaultEmbedder(): Promise<void> {
+  const raw = await getBackendSetting('setting-general')
+  let ru = false
   try {
-   if (await getBackendSetting(EMBEDDER_BOOTSTRAP_KEY)) return
-   if (!(await this.hasEmbedderInstalled())) {
-    // Set only around the actual fetch, and only when there is one to do:
-    // an install that is already present must not flash a pending state.
-    this.embedderBootstrapping = true
-    await this.import(FALLBACK_EMBEDDING_MODEL_ID, {
-     modelPath: FALLBACK_EMBEDDING_MODEL_URL,
-    })
-    // A stopped or cancelled download resolves without throwing, so the
-    // install has to be confirmed before the one-shot flag is recorded --
-    // otherwise bootstrap marks itself done and never retries.
-    if (!(await this.hasEmbedderInstalled())) {
-     throw new Error(
-      `Import of "${FALLBACK_EMBEDDING_MODEL_ID}" did not complete`
-     )
-    }
-    logger.info(
-     `Pre-installed fallback embedding model "${FALLBACK_EMBEDDING_MODEL_ID}" at startup`
-    )
+   ru = JSON.parse(raw || '{}')?.state?.currentLanguage === 'ru'
+  } catch {
+   // Use English if the saved language is unreadable.
+  }
+  const prompt = ru
+   ? 'Для работы с текстом нужна модель эмбеддингов sentence-transformer-mini. Скачать её с Hugging Face?'
+   : 'Text embeddings require the sentence-transformer-mini model. Download it from Hugging Face?'
+  if (typeof window === 'undefined' || window.confirm(prompt) !== true) {
+   throw new Error(ru ? 'Загрузка модели отменена' : 'Embedding model download cancelled')
+  }
+  try {
+   await this.import(FALLBACK_EMBEDDING_MODEL_ID, {
+    modelPath: FALLBACK_EMBEDDING_MODEL_URL,
+   })
+   if (!(await this.list()).some((m) => m.id === FALLBACK_EMBEDDING_MODEL_ID)) {
+    throw new Error(`Import of "${FALLBACK_EMBEDDING_MODEL_ID}" did not complete`)
    }
-   await setBackendSetting(EMBEDDER_BOOTSTRAP_KEY, 'true')
-   this.embedderBootstrapError = undefined
+   logger.info(`Installed fallback embedding model "${FALLBACK_EMBEDDING_MODEL_ID}" on demand`)
   } catch (e) {
-   this.embedderBootstrapError = e instanceof Error ? e.message : String(e)
-   logger.warn(
-    'Fallback embedder bootstrap failed (will import on demand):',
-    e
-   )
-  } finally {
-   // In `finally` so a thrown import cannot leave the checklist reporting
-   // "downloading" for the rest of the session.
-   this.embedderBootstrapping = false
+   logger.warn('Fallback embedder bootstrap failed (will import on demand):', e)
+   throw e
   }
  }
 
- private async hasEmbedderInstalled(): Promise<boolean> {
-  const models = await this.list()
-  return models.some((m) => (m as { embedding?: boolean }).embedding === true)
- }
-
- /**
-  * Why the startup embedder install failed, for setup to report. Undefined
-  * when it succeeded or has not run; the import is retried on demand, so this
-  * is advisory rather than terminal.
-  */
  /**
   * A launch failure that names unresolvable libraries is the one dependency
   * problem a bundled engine still has: the GPU driver runtime (CUDA, Vulkan)
@@ -671,10 +632,6 @@ export default class llamacpp_extension extends AIEngine implements EmbeddingEng
   })
  }
 
- getEmbedderBootstrapError(): string | undefined {
-  return this.embedderBootstrapError
- }
-
  /**
   * Proves the embedding model can actually produce a usable vector, rather
   * than inferring health from a completed download. Never throws: setup
@@ -683,15 +640,17 @@ export default class llamacpp_extension extends AIEngine implements EmbeddingEng
  async verifyEmbeddingModel(): Promise<EmbeddingModelReport> {
   // Downloading it is not a defect. Probing mid-download would fail on a
   // model that is simply not there yet and report a warning for it.
-  if (this.embedderBootstrapping) {
+  if (this.embedderDownload) {
    return { status: 'ok', pending: true }
   }
 
   let modelId: string | undefined
   try {
-   const sInfo = await this.ensureEmbeddingModelLoaded()
-   modelId = sInfo.model_id
-   const response = await this.embed([EMBEDDING_PROBE_TEXT])
+   const response = await this.withEngineLease(async () => {
+    const session = await this.ensureEmbeddingModelLoaded(false)
+    modelId = session.model_id
+    return this.embedOnEngine([EMBEDDING_PROBE_TEXT], session)
+   })
    const check = evaluateEmbeddingVector(response?.data?.[0]?.embedding)
    return {
     status: check.ok ? 'ok' : 'warning',
@@ -700,14 +659,11 @@ export default class llamacpp_extension extends AIEngine implements EmbeddingEng
     problem: check.problem,
    }
   } catch (e) {
-   // A failed startup install is the more specific cause, and it is the one
-   // the user can act on.
+   if (e instanceof EmbedderDeferred) return { status: 'ok', deferred: true }
    return {
     status: 'warning',
     modelId,
-    error:
-     this.getEmbedderBootstrapError() ??
-     (e instanceof Error ? e.message : String(e)),
+    error: e instanceof Error ? e.message : String(e),
    }
   }
  }
@@ -3010,7 +2966,7 @@ export default class llamacpp_extension extends AIEngine implements EmbeddingEng
   * Shared by embed() and getEmbeddingContextSize() so both agree on which
   * model is "the" embedding model.
   */
- private async ensureEmbeddingModelLoaded(): Promise<SessionInfo> {
+ private async ensureEmbeddingModelLoaded(allowDownload = true): Promise<SessionInfo> {
   const downloadedModelList = await this.list()
   const installedEmbedding = downloadedModelList.filter(
    (m) => (m as any).embedding === true
@@ -3044,9 +3000,11 @@ export default class llamacpp_extension extends AIEngine implements EmbeddingEng
   let sInfo = await this.findSessionByModel(targetModelId)
   if (!sInfo) {
    if (targetModelId === FALLBACK_EMBEDDING_MODEL_ID && !hasMini) {
-    await this.import(FALLBACK_EMBEDDING_MODEL_ID, {
-     modelPath: FALLBACK_EMBEDDING_MODEL_URL,
+    if (!allowDownload) throw new EmbedderDeferred()
+    this.embedderDownload ??= this.bootstrapDefaultEmbedder().finally(() => {
+     this.embedderDownload = undefined
     })
+    await this.embedderDownload
    }
    sInfo = await this.load(targetModelId, undefined, true)
   }
@@ -3131,8 +3089,8 @@ export default class llamacpp_extension extends AIEngine implements EmbeddingEng
   return this.withEngineLease(() => this.embedOnEngine(text))
  }
 
- private async embedOnEngine(text: string[]): Promise<EmbeddingResponse> {
-  const sInfo = await this.ensureEmbeddingModelLoaded()
+ private async embedOnEngine(text: string[], session?: SessionInfo): Promise<EmbeddingResponse> {
+  const sInfo = session ?? await this.ensureEmbeddingModelLoaded()
   const batches = buildEmbedBatches(text, await this.embedBatchBudget(sInfo))
 
   const attemptRequest = async (

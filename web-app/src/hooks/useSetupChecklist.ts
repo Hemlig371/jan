@@ -213,6 +213,9 @@ function engineStage(
 }
 
 function searchStage(report: EmbeddingModelReport): SetupStageState {
+  if (report.deferred) {
+    return { id: 'search', status: 'ok', messageKey: 'checkSearchDeferred' }
+  }
   if (report.unavailable) {
     return {
       id: 'search',

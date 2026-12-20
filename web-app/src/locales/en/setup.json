@@ -1,4 +1,5 @@
 {
+  "checkSearchDeferred": "Jan will ask before downloading an embedding model when needed.",
   "description": "Download the recommended model to start chatting, or browse the Hub for another one.",
   "quickStartFailed": "Something went wrong. Please try again.",
   "exploreHub": "Browse other models in the Hub",

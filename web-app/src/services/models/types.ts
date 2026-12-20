@@ -251,6 +251,7 @@ interface ReadinessReport {
 }
 
 export interface EmbeddingModelReport extends ReadinessReport {
+  deferred?: boolean
   modelId?: string
   dimension?: number
   problem?: EmbeddingVectorProblem
