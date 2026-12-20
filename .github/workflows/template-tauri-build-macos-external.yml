@@ -105,6 +105,12 @@ jobs:
           mv personal.json tauri.conf.json
           jq '.app.windows[0].title = "Jan Personal" | .bundle.macOS.signingIdentity = "-"' tauri.macos.conf.json > personal.json
           mv personal.json tauri.macos.conf.json
+          /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier com.personal.jan" Info.plist
+          /usr/libexec/PlistBuddy -c "Set :CFBundleURLTypes:0:CFBundleURLName com.personal.jan" Info.plist
+          plutil -lint Info.plist
+          jq -e '.identifier == "com.personal.jan"' tauri.conf.json
+          test "$(plutil -extract CFBundleIdentifier raw Info.plist)" = com.personal.jan
+          echo "Personal bundle identifier: com.personal.jan"
 
       - name: Config Yarn
         run: |
@@ -122,6 +128,7 @@ jobs:
           variant: ${{ inputs.engine_variant }}
 
       - name: Build app
+        id: build_app
         run: |
           make build
         env:
@@ -149,11 +156,27 @@ jobs:
         run: |
           cd src-tauri/target/aarch64-apple-darwin/release/bundle
           app="macos/Jan Personal.app/Contents"
-          test "$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")" = com.personal.jan
+          set -x
+          identifier=$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")
+          echo "Bundle identifier: $identifier"
           exe=$(plutil -extract CFBundleExecutable raw "$app/Info.plist")
-          test "$(lipo -archs "$app/MacOS/$exe")" = arm64
-          test "$(lipo -archs "$app/Resources/resources/bin/jan-llama-worker")" = arm64
-          cd dmg
+          echo "Bundle executable: $exe"
+          worker="$app/Resources/resources/bin/jan-llama-worker"
+          test -f "$app/MacOS/$exe"
+          test -f "$worker"
+          app_arch=$(lipo -archs "$app/MacOS/$exe")
+          worker_arch=$(lipo -archs "$worker")
+          echo "App architecture: $app_arch"
+          echo "Worker architecture: $worker_arch"
+          test "$identifier" = com.personal.jan || { echo "::error::Unexpected bundle identifier: $identifier"; exit 1; }
+          test "$app_arch" = arm64 || { echo "::error::Unexpected app architecture: $app_arch"; exit 1; }
+          test "$worker_arch" = arm64 || { echo "::error::Unexpected worker architecture: $worker_arch"; exit 1; }
+
+      - name: Checksum Personal DMG
+        if: ${{ !cancelled() && inputs.personal && steps.build_app.outcome == 'success' }}
+        shell: bash
+        run: |
+          cd src-tauri/target/aarch64-apple-darwin/release/bundle/dmg
           for file in *.dmg; do
             shasum -a 256 "$file" > "$file.sha256"
           done
@@ -164,6 +187,14 @@ jobs:
         with:
           name: jan-personal-mac-arm64-${{ inputs.new_version }}
           if-no-files-found: error
+          path: ./src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg*
+
+      - name: Preserve unverified Personal DMG for debugging
+        if: ${{ failure() && inputs.personal && steps.build_app.outcome == 'success' }}
+        uses: actions/upload-artifact@v4.6.2
+        with:
+          name: jan-personal-UNVERIFIED-mac-arm64-${{ inputs.new_version }}
+          if-no-files-found: warn
           path: ./src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg*
 
       - name: Upload Artifact
