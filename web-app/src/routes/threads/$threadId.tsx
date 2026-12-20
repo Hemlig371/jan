@@ -298,6 +298,12 @@ const WEB_DISABLED_TOOL_ERROR =
   'Web search is turned off: the user disabled it, so this call was not run. ' +
   'Do not call web_search or web_fetch again in this chat; answer from what you know or tell the user it is needed.'
 
+// A temporary or not-yet-hydrated chat may only have a live session.
+function chatWasRemoved(threadId: string) {
+  return !useChatSessions.getState().sessions[threadId] &&
+    !useThreads.getState().threads[threadId]
+}
+
 // Rewrites a turn that is already stored with what its live copy holds now. A
 // turn is stored before its tools run, so a call's outcome (result, error,
 // stopped) only reaches storage when a later reply rewrites the turn; when no
@@ -735,6 +741,8 @@ function ThreadDetail() {
     systemMessage,
     experimental_throttle: 50,
     onFinish: ({ message: finishedMessage, isAbort, isError }) => {
+      // Deletion removes the session before stopping the stream.
+      if (chatWasRemoved(threadId)) return
       // A stopped turn can end with a tool call that never got to run; settle
       // it before it is persisted so its card does not read "Running" forever.
       const message = isAbort
@@ -1572,6 +1580,7 @@ function ThreadDetail() {
       .messages()
       .fetchMessages(threadId)
       .then((fetchedMessages) => {
+        if (chatWasRemoved(threadId)) return
         if (fetchedMessages && fetchedMessages.length > 0) {
           const currentLocalMessages = useMessages
             .getState()
@@ -1898,6 +1907,7 @@ function ThreadDetail() {
         }
       }
 
+      if (chatWasRemoved(threadId)) return
       // Remove the preview before sendMessage adds the real user message
       // with the same id — this prevents duplicates.
       if (hasDocuments) {

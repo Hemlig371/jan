@@ -1,9 +1,12 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
 import { useThreads } from '../useThreads'
-import { forgetMessageWrites } from '../useMessages'
+import { evictThreadMessages, forgetMessageWrites } from '../useMessages'
 
-vi.mock('../useMessages', () => ({ forgetMessageWrites: vi.fn() }))
+vi.mock('../useMessages', () => ({
+  forgetMessageWrites: vi.fn(),
+  evictThreadMessages: vi.fn(),
+}))
 
 // Mock the services
 vi.mock('@/services/threads', () => ({
@@ -171,6 +174,7 @@ describe('useThreads', () => {
       result.current.deleteThread('thread1')
     })
     expect(forgetMessageWrites).toHaveBeenCalledWith('thread1')
+    expect(evictThreadMessages).toHaveBeenCalledWith(['thread1'])
   })
 
   it('should rename thread', () => {
@@ -237,6 +241,7 @@ describe('useThreads', () => {
     act(() => {
       result.current.deleteAllThreads()
     })
+    expect(evictThreadMessages).toHaveBeenCalledWith(['thread1', 'thread2'])
 
     expect(result.current.threads).toEqual({})
   })

@@ -110,6 +110,17 @@ export function forgetMessageWrites(threadId: string): void {
   writes.delete(threadId)
   if (queue.failing) dismissToastIfHealthy()
 }
+
+/** Evict only deleted chats, copying the cache at most once per batch. */
+export function evictThreadMessages(threadIds: string[]): void {
+  useMessages.setState((state) => {
+    if (!threadIds.some((id) => state.messages[id] !== undefined)) return state
+    const messages = { ...state.messages }
+    for (const id of threadIds) delete messages[id]
+    return { messages }
+  })
+}
+
 /**
  * Explicit close retry: drain FIRST, retrying failed heads in order, and throw
  * only what still fails now. A past background failure whose storage has since

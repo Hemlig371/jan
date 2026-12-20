@@ -12,7 +12,7 @@ import { useChatSessions } from '@/stores/chat-session-store'
 import { useAppState } from '@/hooks/useAppState'
 import { cleanupThreadWorkspace } from '@/lib/agentTools'
 import { isCoworkThread } from '@/lib/threadMode'
-import { forgetMessageWrites } from '@/hooks/useMessages'
+import { evictThreadMessages, forgetMessageWrites } from '@/hooks/useMessages'
 import {
   deleteCoworkConversation,
   hasCoworkSession,
@@ -271,6 +271,7 @@ export const useThreads = create<ThreadState>()((set, get) => ({
       useChatSessions.getState().removeSession(threadId)
       useAppState.getState().clearThreadState(threadId)
       deleteThreadEverywhere(threadId, state.threads[threadId])
+      if (!isCoworkThread(state.threads[threadId])) evictThreadMessages([threadId])
 
       return {
         threads: remainingThreads,
@@ -307,6 +308,7 @@ export const useThreads = create<ThreadState>()((set, get) => ({
         useAppState.getState().clearThreadState(threadId)
         deleteThreadEverywhere(threadId, state.threads[threadId])
       })
+      evictThreadMessages(threadsToDeleteIds)
 
       // Keep favorite threads and threads with project metadata
       const remainingThreads = threadsToKeepIds.reduce(
@@ -340,6 +342,9 @@ export const useThreads = create<ThreadState>()((set, get) => ({
         useAppState.getState().clearThreadState(threadId)
         deleteThreadEverywhere(threadId, state.threads[threadId])
       })
+      evictThreadMessages(
+        allThreadIds.filter((id) => !isCoworkThread(state.threads[id]))
+      )
 
       return {
         threads: {},
@@ -365,6 +370,9 @@ export const useThreads = create<ThreadState>()((set, get) => ({
         useAppState.getState().clearThreadState(threadId)
         deleteThreadEverywhere(threadId, state.threads[threadId])
       })
+      evictThreadMessages(
+        threadsToDeleteIds.filter((id) => !isCoworkThread(state.threads[id]))
+      )
 
       // Keep threads that don't belong to this project
       const remainingThreads = allThreadIds

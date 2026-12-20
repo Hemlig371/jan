@@ -96,6 +96,8 @@ export const ThreadItem = memo(
           .messages()
           .fetchMessages(thread.id)
           .then((fetchedMessages) => {
+            // Deletion can finish while this sidebar read is in flight.
+            if (!isCoworkThread(thread) && !useThreads.getState().threads[thread.id]) return
             // Only overwrite if the disk actually has content. A brand-new
             // thread starts empty on disk, and racing this against the
             // optimistic addMessage write was wiping the user message.

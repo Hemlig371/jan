@@ -19,6 +19,7 @@ import {
   useMessages,
   flushMessageWrites,
   forgetMessageWrites,
+  evictThreadMessages,
   __resetMessageWritesForTests,
 } from '../useMessages'
 
@@ -96,6 +97,27 @@ describe('useMessages write persistence', () => {
     service.createMessage.mockRejectedValue(new Error('io'))
     useMessages.getState().addMessage(message('a'))
     await expect(flushMessageWrites()).rejects.toThrow('io')
+  })
+
+  it('evicts cached and in-flight chats without touching retained messages', async () => {
+    let finish!: () => void
+    service.createMessage.mockReturnValueOnce(new Promise<void>((resolve) => {
+      finish = resolve
+    }))
+    const store = useMessages.getState()
+    const kept = [message('keep', 't3')]
+    store.setMessages('t3', kept)
+    store.setMessages('t2', [message('cached', 't2')])
+    store.addMessage(message('running'))
+    store.addMessage(message('queued'))
+    forgetMessageWrites('t1')
+    forgetMessageWrites('t2')
+    evictThreadMessages(['t1', 't2'])
+    finish()
+    await flushMessageWrites()
+    expect(service.createMessage).toHaveBeenCalledTimes(1)
+    expect(Object.keys(useMessages.getState().messages)).toEqual(['t3'])
+    expect(store.getMessages('t3')).toBe(kept)
   })
 
   it('drops a deleted thread queue, its pending jobs, its timer and its toast', async () => {
