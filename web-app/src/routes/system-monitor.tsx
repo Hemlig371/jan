@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { createFileRoute } from '@tanstack/react-router'
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { useHardware, type GPU } from '@/hooks/useHardware'
 import { Progress } from '@/components/ui/progress'
 import { route } from '@/constants/routes'
@@ -29,26 +29,49 @@ function SystemMonitorContent() {
   // the hardware plugin (allowed by this window's capabilities), not llamacpp.
   const gpus = hardwareData.gpus ?? []
 
-  // Poll system usage every 5 seconds
-  useEffect(() => {
-    const intervalId = setInterval(() => {
-      serviceHub.hardware().getSystemUsage()
-        .then((data) => {
-          if (data) {
-            updateSystemUsage(data)
-          }
-        })
-        .catch((error) => {
-          console.error('Failed to get system usage:', error)
-        })
-    }, 5000)
+  const pollingInFlight = useRef(false)
 
-    return () => clearInterval(intervalId)
+  // Poll only while visible; never overlap hardware requests.
+  useEffect(() => {
+    let disposed = false
+    let intervalId: ReturnType<typeof setInterval> | undefined
+
+    const poll = async () => {
+      if (disposed || document.hidden || pollingInFlight.current) return
+      pollingInFlight.current = true
+      try {
+        const data = await serviceHub.hardware().getSystemUsage()
+        if (!disposed && !document.hidden && data) updateSystemUsage(data)
+      } catch (error) {
+        if (!disposed) console.error('Failed to get system usage:', error)
+      } finally {
+        pollingInFlight.current = false
+      }
+    }
+
+    const syncVisibility = () => {
+      if (intervalId !== undefined) clearInterval(intervalId)
+      intervalId = undefined
+      if (!document.hidden) {
+        void poll()
+        intervalId = setInterval(() => void poll(), 5000)
+      }
+    }
+
+    document.addEventListener('visibilitychange', syncVisibility)
+    syncVisibility()
+    return () => {
+      disposed = true
+      document.removeEventListener('visibilitychange', syncVisibility)
+      if (intervalId !== undefined) clearInterval(intervalId)
+    }
   }, [updateSystemUsage, serviceHub])
 
-  // Calculate RAM usage percentage
+  // Hardware information may not have loaded yet.
   const ramUsagePercentage =
-    toNumber(systemUsage.used_memory / hardwareData.total_memory) * 100
+    hardwareData.total_memory > 0
+      ? toNumber(systemUsage.used_memory / hardwareData.total_memory) * 100
+      : 0
 
   return (
     <div className="flex flex-col h-full bg-background overflow-y-auto p-6">
