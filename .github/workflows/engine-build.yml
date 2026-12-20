@@ -9,6 +9,7 @@ on:
       - main
     tags:
       - 'v*'
+      - '!*-personal'
     paths:
       - .github/workflows/engine-build.yml
       - .github/actions/setup-engine-toolchain/action.yml
