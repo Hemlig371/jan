@@ -38,5 +38,12 @@ jobs:
         run: yarn build:web
         env:
           IS_TAURI: 'true'
-      - name: Run JavaScript and TypeScript tests
+      - name: Run JavaScript and TypeScript tests (standard Jan)
         run: yarn test
+        env:
+          JAN_PERSONAL: 'false'
+      - name: Run web tests (Jan Personal)
+        run: yarn test:web
+        if: ${{ !cancelled() }}
+        env:
+          JAN_PERSONAL: 'true'

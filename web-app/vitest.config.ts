@@ -49,7 +49,7 @@ export default defineConfig({
     IS_TAURI: JSON.stringify(false),
     IS_WEB_APP: JSON.stringify(false),
     IS_MACOS: JSON.stringify(false),
-    JAN_PERSONAL: false,
+    JAN_PERSONAL: JSON.stringify(process.env.JAN_PERSONAL === 'true'),
     IS_WINDOWS: JSON.stringify(false),
     IS_LINUX: JSON.stringify(false),
     IS_IOS: JSON.stringify(false),

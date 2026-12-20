@@ -399,6 +399,11 @@ vi.mock('zustand/react/shallow', () => ({
 
 vi.mock('@/hooks/use-chat', () => ({
   useChat: (_args: any) => {
+    // The real hook registers a live session, including for temporary chats.
+    const id = _args.sessionId
+    if (!h.chatSessionsState.sessions[id]) {
+      h.chatSessionsState.sessions[id] = {}
+    }
     ;(h as any).capturedOnFinish = _args?.onFinish
     ;(h as any).capturedOnToolCall = _args?.onToolCall
     ;(h as any).capturedSendAutomaticallyWhen = _args?.sendAutomaticallyWhen
@@ -566,6 +571,12 @@ describe('ThreadDetail route', () => {
       metadata: {},
       assistants: [],
       model: { id: 'gpt-x', provider: 'openai' },
+    }
+    h.threadsState.threads['thread-2'] = {
+      ...h.threadsState.threads['thread-1'],
+      id: 'thread-2',
+      title: 'Other',
+      metadata: {},
     }
     h.threadsState.setCurrentThreadId = vi.fn()
     h.threadsState.updateThread = vi.fn()
@@ -1719,7 +1730,11 @@ describe('ThreadDetail route', () => {
           name,
           expect.anything(),
           undefined,
-          { strict: true, origin: 'builtin' }
+          {
+            strict: !JAN_PERSONAL,
+            origin: 'builtin',
+            folder: JAN_PERSONAL ? '/Users/me/project' : null,
+          }
         )
         // The call id rides along: Rust runs the call only on its approval.
         expect(shell.execute).toHaveBeenCalledWith(
