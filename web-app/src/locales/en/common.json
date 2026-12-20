@@ -1,4 +1,11 @@
 {
+  "compactError": {
+    "unknown": "Compaction failed. The model context window is unknown. The original context was not replaced.",
+    "budget": "Compaction failed. The history or summary exceeds the available budget. The original context was not replaced.",
+    "incomplete": "Compaction failed. The summary was empty or incomplete. The original context was not replaced.",
+    "stale": "Compaction failed. The session changed or is busy. The original context was not replaced.",
+    "provider": "Compaction failed. The model request failed or was interrupted. The original context was not replaced."
+  },
   "htmlArtifact": {
     "code": "Code",
     "preview": "Preview",

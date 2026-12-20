@@ -29,10 +29,10 @@ import { getModelDisplayName, getProviderTitle } from '@/lib/utils'
 import { predefinedProviders } from '@/constants/providers'
 import { providerHasRemoteApiKeys } from '@/lib/provider-api-keys'
 import { runSlashCommand, SLASH_COMMANDS } from '@/lib/coworkCommands'
-import {
-  compactMessages,
-  type ContextManagerConfig,
-} from '@/lib/context-manager'
+import { compactCowork, compactLimits, CompactError } from '@/lib/coworkCompact'
+import { getLocalPropsExtension } from '@/lib/llamacppRouterProps'
+import { useThreads } from '@/hooks/useThreads'
+import { useAssistant } from '@/hooks/useAssistant'
 import { ModelFactory } from '@/lib/model-factory'
 import { useMessageQueue } from '@/stores/message-queue-store'
 import {
@@ -174,18 +174,6 @@ type MenuItem = {
   description: string
   kind: MenuItemKind
   onSelect: () => void
-}
-
-/**
- * Manual `/compact` budget. Unlike the transport's auto-compact (which uses the
- * model's real context window and so only fires when genuinely near the limit),
- * a manual compact means "shrink this now": keep only a recent tail and
- * summarize everything older, regardless of how big the window is.
- */
-const MANUAL_COMPACT_CONFIG: ContextManagerConfig = {
-  maxContextTokens: 8192,
-  maxOutputTokens: 2048,
-  autoCompact: true,
 }
 
 // Stable empty set, so a session with no monitors does not re-render on every
@@ -1184,44 +1172,54 @@ export function CoworkPage() {
 
   const sessionUnavailable = !!session?.unavailable
 
-  /**
-   * `/compact`: summarize everything but the recent tail into one system
-   * message, reusing the transport's auto-compact machinery (context-manager).
-   * The transcript (`turns`) is untouched — compaction rewrites what the model
-   * replays, not what the user reads.
-   */
+  // Only the model-facing messages change. Keep the visible turns intact.
   const handleCompact = async () => {
     const sid = session?.id
     const msgs = session?.messages ?? []
-    if (!sid || msgs.length === 0) {
+    if (!session || !sid || msgs.length === 0) {
       toast(t('common:cmdNothingToCompact'))
       return
     }
-    if (!selectedModel?.id) {
+    const modelId = session.model?.id ?? selectedModel?.id
+    const name = session.model?.provider ?? selectedProvider
+    const provider = providers.find((p) => p.provider === name && p.active)
+    const choice = provider?.models.find((m) => m.id === modelId)
+    if (!provider || !choice || !coworkAllowsProvider(provider)) {
       toast.error(t('common:selectModel'))
       return
     }
-    const provider = providers.find((p) => p.provider === selectedProvider)
-    if (!provider) {
-      toast.error(t('common:selectModel'))
-      return
+    const isCurrent = () => {
+      const state = useCoworkSessions.getState()
+      return contextRecovery.current.mounted && state.currentId === sid &&
+        state.sessions.find((s) => s.id === sid) === session &&
+        !session.unavailable && !useCoworkRun.getState().runId[sid]
     }
     try {
-      const model = await ModelFactory.createModel(selectedModel.id, provider)
-      const result = await compactMessages(msgs, MANUAL_COMPACT_CONFIG, model)
-      if (result.trimmedCount === 0 || !result.compactedSummary) {
+      if (!isCurrent()) throw new CompactError('stale')
+      const result = await compactCowork(msgs, async () => {
+        const model = await ModelFactory.createModel(choice.id, provider)
+        const props = await getLocalPropsExtension(name)?.getModelProps?.(choice.id)
+          .catch(() => undefined)
+        const thread = useThreads.getState().threads[sid]
+        const assistant = thread ? thread.assistants?.[0] : useAssistant.getState().currentAssistant
+        const params = assistant?.id === 'model-only' ? {} : assistant?.parameters ?? {}
+        return { model, ...compactLimits(choice.settings, props?.nCtx, params) }
+      }, isCurrent)
+      if (!result) {
         toast(t('common:cmdNothingToCompact'))
         return
       }
-      useCoworkSessions.getState().setMessages(sid, result.messages)
+      if (!isCurrent()) throw new CompactError('stale')
+      useCoworkSessions.getState().setMessages(sid, result)
       toast.success(
         t('common:cmdCompacted', {
           before: msgs.length,
-          after: result.messages.length,
+          after: result.length,
         })
       )
     } catch (e) {
-      toast.error(t('common:cmdCompactFailed', { error: String(e) }))
+      const reason = e instanceof CompactError ? e.reason : 'provider'
+      toast.error(t(`common:compactError.${reason}`))
     }
   }
 
