@@ -52,6 +52,7 @@ const DYNAMIC_KEYS: Record<string, string[]> = {
     'checkEngineUnavailable',
     'checkSearchPreparing',
     'checkSearchReady',
+    'checkSearchDeferred',
     'checkSearchNoVector',
     'checkSearchInvalidVector',
     'checkSearchProbeFailed',
