@@ -264,6 +264,7 @@ const ChatInput = memo(function ChatInput({
   const effectiveAgentMode = isAgentMode && !projectId
   // Gate for the controls that shape which tools the model is offered.
   const showToolControls = ownsToolSet && !effectiveAgentMode
+  const showMcpControls = showToolControls || (JAN_PERSONAL && !ownsToolSet)
   const webSearchEnabled = useWebSearchConfig((s) => s.webSearchEnabled)
   const setWebSearchEnabled = useWebSearchConfig((s) => s.setWebSearchEnabled)
   const shellEnabled = useChatShell((s) => s.shellEnabled)
@@ -2481,7 +2482,7 @@ const ChatInput = memo(function ChatInput({
                             </DropdownMenuSubContent>
                           </DropdownMenuSub>
                         )}
-                        {showToolControls &&
+                        {showMcpControls &&
                           hasJanBrowserMCPConfig &&
                           modelSupportsBrowser && (
                             <DropdownMenuCheckboxItem
@@ -2517,7 +2518,7 @@ const ChatInput = memo(function ChatInput({
                               {t('common:shell')}
                             </DropdownMenuCheckboxItem>
                           )}
-                        {showToolControls &&
+                        {showMcpControls &&
                           selectedModel?.capabilities?.includes('tools') &&
                           hasActiveMCPServers && (
                             <DropdownMenuSub>
@@ -2622,7 +2623,7 @@ const ChatInput = memo(function ChatInput({
                         isStreaming && 'opacity-50 pointer-events-none'
                       )}
                     >
-                      {showToolControls &&
+                      {showMcpControls &&
                         hasJanBrowserMCPConfig &&
                         modelSupportsBrowser &&
                         janBrowserMCPActive && (
@@ -2672,7 +2673,7 @@ const ChatInput = memo(function ChatInput({
                           </Tooltip>
                         )}
 
-                      {showToolControls &&
+                      {showMcpControls &&
                         selectedModel?.capabilities?.includes('tools') &&
                         hasActiveMCPServers &&
                         enabledMcpTools.length > 0 && (

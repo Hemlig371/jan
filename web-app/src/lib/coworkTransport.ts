@@ -1,4 +1,5 @@
 import type { MCPTool } from '@/types/completion'
+import { useMCPServers } from '@/hooks/useMCPServers'
 import { useToolAvailable } from '@/hooks/useToolAvailable'
 import type { Tool } from 'ai'
 import { CustomChatTransport } from '@/lib/custom-chat-transport'
@@ -160,6 +161,12 @@ export class CoworkChatTransport extends CustomChatTransport {
    */
   protected override assertSendable(): void {}
 
+  canUseServer(server: string): boolean {
+    if (server !== 'Jan Browser MCP') return !!server
+    return !!useMCPServers.getState().mcpServers[server]?.active &&
+      !!this.getModelSelection().selectedModel?.capabilities?.includes('vision')
+  }
+
   readonly mcpTools = new Map<string, MCPTool>()
 
   override async refreshTools(signal?: AbortSignal): Promise<void> {
@@ -187,7 +194,7 @@ export class CoworkChatTransport extends CustomChatTransport {
         this.getModelSelection().selectedModel?.capabilities?.includes('tools')) {
       const disabled = useToolAvailable.getState().getDisabledTools()
       await this.addMcpTools(tools, disabled, signal, (tool) => {
-        if (!tool.server || tool.server === 'Jan Browser MCP') return
+        if (!this.canUseServer(tool.server)) return
         const label = `${tool.server}_${tool.name}`.replace(/[^a-zA-Z0-9_-]/g, '_')
         const name = `mcp_${this.mcpTools.size}_${label}`.slice(0, 64)
         this.mcpTools.set(name, tool)

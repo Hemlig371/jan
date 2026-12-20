@@ -793,7 +793,7 @@ export function CoworkPage() {
                   return dispatchCoworkMcp(
                     call, tool, sid, serviceHub.mcp(), useToolApprovalRequests.getState(),
                     signal,
-                    () => !!tool && !runConfig.planMode &&
+                    () => !!tool && !runConfig.planMode && transport.canUseServer(tool.server) &&
                       useCoworkSessions.getState().sessions.find((s) => s.id === sid)?.planMode !== true &&
                       !useToolAvailable.getState().isToolDisabled(tool.server, tool.name),
                     Boolean(runProvider?.source),

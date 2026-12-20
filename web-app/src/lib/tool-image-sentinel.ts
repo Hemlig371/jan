@@ -100,7 +100,7 @@ export function stripToolImageSentinels(
   return text.replace(SENTINEL_REGEX, replacement)
 }
 
-type McpContentItem = {
+export type McpContentItem = {
   type?: string
   text?: string
   data?: string
@@ -117,7 +117,7 @@ function mcpContentItems(output: unknown): McpContentItem[] | null {
   return null
 }
 
-function isMcpImage(
+export function isMcpImage(
   item: McpContentItem | null | undefined
 ): item is McpContentItem & { data: string } {
   return item?.type === 'image' && typeof item.data === 'string' && !!item.data
@@ -148,7 +148,7 @@ function sniffImageType(base64: string): string | null {
  * decides the bytes, so they are checked rather than trusted: a corrupt or
  * mislabelled image fails the whole request upstream.
  */
-function mcpImage(
+export function mcpImage(
   item: McpContentItem & { data: string }
 ): { url: string } | { omitted: string } {
   // The sentinel regex takes a lowercase media type and an unbroken base64

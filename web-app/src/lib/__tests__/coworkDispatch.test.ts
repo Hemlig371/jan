@@ -14,9 +14,9 @@ vi.mock('@/hooks/useCoworkConfig', () => ({
   useCoworkConfig: { getState: () => coworkConfig },
 }))
 
-import { dispatchCoworkMcp } from '../coworkMcp'
+import { coworkMcpOutput, dispatchCoworkMcp } from '../coworkMcp'
 import { dispatchCoworkTool } from '../coworkDispatch'
-import type { PendingToolCall } from '../coworkRunner'
+import { assistantMessageFor, turnsFor, type PendingToolCall } from '../coworkRunner'
 
 const call = (toolName: string, input: unknown = {}): PendingToolCall => ({
   toolCallId: 'c1',
@@ -39,6 +39,23 @@ describe('dispatchCoworkTool', () => {
   beforeEach(() => {
     executeAgentTool.mockReset()
     executeAgentTool.mockResolvedValue({ content: 'ok' })
+  })
+
+  it('keeps MCP screenshots out of transcript text and validates their bytes', () => {
+    const data = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/w8AAgMBApWl9X8AAAAASUVORK5CYII='
+    const image = { type: 'image', data, mimeType: 'image/png' }
+    const result = coworkMcpOutput([{ type: 'text', text: 'page' }, image, image])
+    const step = {
+      text: '', reasoning: '', toolCalls: [call('mcp_0_browser_capture')], usage: null, aborted: false,
+    }
+    const outcomes = new Map([['c1', result]])
+    expect(JSON.stringify(assistantMessageFor('m', step, outcomes))).toContain(data)
+    expect(JSON.stringify(turnsFor(step, outcomes))).not.toContain(data)
+    expect(result.output).toBe('page')
+    expect(result.images).toHaveLength(2)
+    expect(result.images?.[0].dataUrl).toBe(`data:image/png;base64,${data}`)
+    expect(coworkMcpOutput([image]).output).not.toContain(data)
+    expect(coworkMcpOutput([{ ...image, data: 'invalid' }]).output).toContain('image omitted')
   })
 
   it.each([true, false])('executes MCP only after Chat approval (%s)', async (approved) => {

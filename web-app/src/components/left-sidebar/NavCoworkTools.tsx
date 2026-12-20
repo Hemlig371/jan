@@ -10,7 +10,6 @@ import {
   type AnimatedLucideIconHandle,
   type AnimatedLucidePreset,
 } from '@/components/animated-icon/animated-lucide'
-import DropdownToolsAvailable from '@/containers/DropdownToolsAvailable'
 import SkillsManagerDialog from '@/containers/dialogs/SkillsManagerDialog'
 import { useTranslation } from '@/i18n/react-i18next-compat'
 import { route } from '@/constants/routes'
@@ -83,13 +82,6 @@ export function NavCoworkTools({ section = 'customize' }: { section?: 'artifacts
   // Both sections are rows in NavMain's menu, not nested menus.
   return (
     <>
-      {JAN_PERSONAL && section === 'customize' && (
-        <SidebarMenuItem>
-          <DropdownToolsAvailable>
-            {(_, count) => <SidebarMenuButton>MCP ({count})</SidebarMenuButton>}
-          </DropdownToolsAvailable>
-        </SidebarMenuItem>
-      )}
       {visibleItems.map((item) => (
         <ToolRow key={item.title} item={item} />
       ))}

@@ -1,3 +1,4 @@
+import { isMcpImage, mcpImage, type McpContentItem } from './tool-image-sentinel'
 import { untilAborted } from './stopped-tool-calls'
 import type { MCPTool } from '@/types/completion'
 import type { MCPService } from '@/services/mcp/types'
@@ -55,10 +56,27 @@ export async function dispatchCoworkMcp(
       maxOutputChars,
     }, signal), signal)
     if (result.error) return { output: result.error, isError: true }
-    return { output: result.content.map((item) => item.text).join('\n') }
+    return coworkMcpOutput(result.content)
   } catch (error) {
     return { output: String(error), isError: true }
   } finally {
     signal.removeEventListener('abort', cancel)
   }
+}
+
+// Keep image bytes out of the transcript. The runner adds them to model messages.
+export function coworkMcpOutput(items: McpContentItem[]): ToolOutcome {
+  const images: NonNullable<ToolOutcome['images']> = []
+  const text: string[] = []
+  for (const item of items) {
+    if (isMcpImage(item)) {
+      const image = mcpImage(item)
+      if ('omitted' in image) text.push(`(image omitted: ${image.omitted})`)
+      else images.push({ dataUrl: image.url, name: `MCP ${images.length + 1}` })
+    } else if (typeof item?.text === 'string') {
+      text.push(item.text)
+    }
+  }
+  const output = text.join('\n')
+  return images.length ? { output: output || `Images: ${images.length}`, images } : { output }
 }
