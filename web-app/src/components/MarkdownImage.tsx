@@ -5,7 +5,7 @@ import {
   useRemoteImagesAllowed,
 } from '@/lib/extensions/remoteImages'
 
-export function MarkdownImage({ src, alt, title, className }: ComponentProps<'img'>) {
+export function MarkdownImage({ src, alt, title, className, onClick }: ComponentProps<'img'>) {
   const trusted = useContext(RemoteImagesContext)
   const auto = useRemoteImagesAllowed()
   const [approved, setApproved] = useState<string>()
@@ -32,5 +32,5 @@ export function MarkdownImage({ src, alt, title, className }: ComponentProps<'im
       </button>
     )
   }
-  return <img src={src} alt={alt ?? ''} title={title} className={className} />
+  return <img src={src} alt={alt ?? ''} title={title} className={className} onClick={onClick} />
 }

