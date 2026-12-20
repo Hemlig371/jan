@@ -1,0 +1,42 @@
+name: Jan Personal - Preflight Check
+on:
+  push:
+    branches: [personal]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  preflight:
+    if: github.ref == 'refs/heads/personal'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      JAN_PERSONAL: 'true'
+      AUTO_UPDATER_DISABLED: 'true'
+      NODE_OPTIONS: --max-old-space-size=4096
+    steps:
+      - uses: actions/checkout@v6.0.2
+      - uses: actions/setup-node@v4.4.0
+        with:
+          node-version: 20
+      - name: Configure Yarn
+        run: |
+          corepack enable
+          corepack prepare yarn@4.5.3 --activate
+          yarn config set -H enableImmutableInstalls false
+      - name: Install dependencies
+        run: yarn install
+      - name: Build Tauri plugin TypeScript APIs
+        run: yarn build:tauri:plugin:api
+      - name: Build core
+        run: yarn build:core
+      - name: Build extensions
+        run: yarn build:extensions
+      - name: Check TypeScript and build frontend
+        run: yarn build:web
+        env:
+          IS_TAURI: 'true'
+      - name: Run JavaScript and TypeScript tests
+        run: yarn test
