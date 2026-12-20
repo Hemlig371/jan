@@ -613,6 +613,8 @@ async function installCloseHandlers() {
   try {
     const { getCurrentWindow } = await import('@tauri-apps/api/window')
     const appWindow = getCurrentWindow()
+    // Auxiliary windows close natively; only the main window owns app shutdown.
+    if (appWindow.label !== 'main') return
     await appWindow.onCloseRequested(async (event) => {
       // When Rust only hides the window (macOS, or the background API server
       // on Windows/Linux) the app keeps running: keep live runs going, save in

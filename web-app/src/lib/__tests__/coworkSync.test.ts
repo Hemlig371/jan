@@ -108,6 +108,7 @@ vi.mock('@/i18n/react-i18next-compat', () => ({
   i18n: { t: (key: string) => key },
 }))
 const closeWindow = vi.hoisted(() => ({
+  label: 'main',
   callback: null as null | ((event: { preventDefault: () => void }) => Promise<void>),
   // The `app-exit-requested` listener Rust fires on tray Quit / Cmd+Q.
   onExitRequested: null as null | (() => Promise<void>),
@@ -115,6 +116,7 @@ const closeWindow = vi.hoisted(() => ({
 }))
 vi.mock('@tauri-apps/api/window', () => ({
   getCurrentWindow: () => ({
+    label: closeWindow.label,
     destroy: closeWindow.destroy,
     onCloseRequested: vi.fn(async (callback) => {
       closeWindow.callback = callback
@@ -198,7 +200,9 @@ describe('coworkSync', () => {
     sonner.warning.mockClear()
     sonner.dismiss.mockClear()
     platform.tauri = true
+    closeWindow.label = 'main'
     closeWindow.callback = null
+    closeWindow.onExitRequested = null
     closeWindow.destroy.mockClear()
     sonner.error.mockClear()
     messageStore.create = async (message) => message
@@ -637,6 +641,17 @@ describe('coworkSync', () => {
 
   describe('window close', () => {
     const closeEvent = () => ({ preventDefault: vi.fn() })
+
+    it.each(['system-monitor-window', 'logs-app-window', 'logs-window-local-api-server'])(
+      'does not intercept native close or app exit in auxiliary window %s',
+      async (label) => {
+        closeWindow.label = label
+        await startCoworkSync()
+        expect(closeWindow.callback).toBeNull()
+        expect(closeWindow.onExitRequested).toBeNull()
+        expect(closeWindow.destroy).not.toHaveBeenCalled()
+      }
+    )
 
     it('waits for live runs to commit, then flushes every write, before letting the window close', async () => {
       await startCoworkSync()
