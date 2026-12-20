@@ -1,6 +1,6 @@
 import { memo, useMemo, useState } from 'react'
 import { useTranslation } from '@/i18n/react-i18next-compat'
-import { ChevronRightIcon } from 'lucide-react'
+import { ChevronRightIcon, GlobeIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Citations, type WebCitation } from '@/components/Citations'
 import { faviconForUrl } from '@/lib/webUrl'
@@ -35,7 +35,7 @@ export const WebSourcesRow = memo(
           className="inline-flex items-center gap-2 rounded-full border bg-card/40 py-1 pl-1.5 pr-2.5 text-xs text-muted-foreground transition-colors hover:bg-card/70"
           aria-expanded={expanded}
         >
-          {remoteImages && (
+          {remoteImages ? (
             <span className="flex -space-x-1.5">
               {preview.map((c) => (
                 <img
@@ -46,6 +46,8 @@ export const WebSourcesRow = memo(
                 />
               ))}
             </span>
+          ) : (
+            <GlobeIcon className="size-4" />
           )}
           <span className="font-medium">
             {t('chat:webSources', { count: unique.length })}

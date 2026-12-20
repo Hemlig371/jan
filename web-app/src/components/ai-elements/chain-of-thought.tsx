@@ -25,6 +25,7 @@ import {
   useRef,
   useState,
 } from 'react'
+import { MarkdownImage } from '@/components/MarkdownImage'
 import { Streamdown } from 'streamdown'
 import { useTranslation } from '@/i18n/react-i18next-compat'
 import { formatCompactDuration } from '@/lib/duration'
@@ -350,7 +351,7 @@ export const ChainOfThoughtText = memo(
       {...props}
     >
       <div className="ml-2 pl-4 border-l-2 border-dotted">
-        <Streamdown animate={true} animationDuration={500}>
+        <Streamdown components={{ img: MarkdownImage }} animate={true} animationDuration={500}>
           {children}
         </Streamdown>
       </div>

@@ -80,6 +80,9 @@
     "goToSettingsDesc": "Open settings."
   },
   "interface": {
+    "autoLoadExternalImages": "Automatically load external images",
+    "externalImagesDesc": "Loads remote Markdown images and fetches site icons via Google.",
+    "loadImage": "Load image",
     "title": "Interface",
     "theme": "Theme",
     "themeDesc": "Match the OS theme.",

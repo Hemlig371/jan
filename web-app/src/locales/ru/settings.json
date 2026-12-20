@@ -74,6 +74,9 @@
     "goToSettingsDesc": "Открыть настройки."
   },
   "interface": {
+    "autoLoadExternalImages": "Автоматически загружать внешние изображения",
+    "externalImagesDesc": "Включает загрузку изображений в Markdown и значков сайтов через Google.",
+    "loadImage": "Загрузить изображение",
     "title": "Интерфейс",
     "theme": "Тема",
     "themeDesc": "Соответствовать теме ОС.",

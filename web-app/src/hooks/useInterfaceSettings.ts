@@ -153,6 +153,7 @@ interface InterfaceSettingsState {
   showTokenSpeed: boolean
   coloredUserBubble: boolean
   renderHtmlArtifacts: boolean
+  autoLoadExternalImages: boolean
   autoGenerateTitle: boolean
   setFontSize: (size: FontSize) => void
   zoomInMessages: () => void
@@ -163,6 +164,7 @@ interface InterfaceSettingsState {
   setShowTokenSpeed: (show: boolean) => void
   setColoredUserBubble: (colored: boolean) => void
   setRenderHtmlArtifacts: (render: boolean) => void
+  setAutoLoadExternalImages: (auto: boolean) => void
   setAutoGenerateTitle: (auto: boolean) => void
   setRunNotifications: (patch: Partial<RunNotificationSettings>) => void
   resetInterface: () => void
@@ -180,6 +182,7 @@ type InterfaceSettingsPersistedSlice = Omit<
   | 'setShowTokenSpeed'
   | 'setColoredUserBubble'
   | 'setRenderHtmlArtifacts'
+  | 'setAutoLoadExternalImages'
   | 'setAutoGenerateTitle'
   | 'setRunNotifications'
 >
@@ -203,6 +206,7 @@ const createDefaultInterfaceValues = (): InterfaceSettingsPersistedSlice => {
     showTokenSpeed: true,
     coloredUserBubble: true,
     renderHtmlArtifacts: false,
+    autoLoadExternalImages: false,
     autoGenerateTitle: true,
     runNotifications: { ...defaultRunNotifications },
   }
@@ -244,6 +248,7 @@ export const useInterfaceSettings = create<InterfaceSettingsState>()(
             showTokenSpeed: true,
             coloredUserBubble: true,
             renderHtmlArtifacts: false,
+            autoLoadExternalImages: false,
             autoGenerateTitle: true,
             runNotifications: { ...defaultRunNotifications },
           })
@@ -292,6 +297,7 @@ export const useInterfaceSettings = create<InterfaceSettingsState>()(
           set({ renderHtmlArtifacts: render })
         },
 
+        setAutoLoadExternalImages: (auto) => set({ autoLoadExternalImages: auto }),
         setAutoGenerateTitle: (auto) => {
           set({ autoGenerateTitle: auto })
         },
@@ -315,6 +321,7 @@ export const useInterfaceSettings = create<InterfaceSettingsState>()(
         showTokenSpeed: state.showTokenSpeed,
         coloredUserBubble: state.coloredUserBubble,
         renderHtmlArtifacts: state.renderHtmlArtifacts,
+        autoLoadExternalImages: state.autoLoadExternalImages,
         autoGenerateTitle: state.autoGenerateTitle,
         runNotifications: state.runNotifications,
       }),

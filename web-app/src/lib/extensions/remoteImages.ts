@@ -1,3 +1,4 @@
+import { useInterfaceSettings } from '@/hooks/useInterfaceSettings'
 import { createContext, createElement, useContext, type ReactNode } from 'react'
 
 /**
@@ -9,8 +10,11 @@ import { createContext, createElement, useContext, type ReactNode } from 'react'
  */
 export const RemoteImagesContext = createContext(true)
 
-export const useRemoteImagesAllowed = (): boolean =>
-  useContext(RemoteImagesContext)
+export const useRemoteImagesAllowed = (): boolean => {
+  const allowed = useContext(RemoteImagesContext)
+  const auto = useInterfaceSettings((s) => s.autoLoadExternalImages)
+  return allowed && auto === true
+}
 
 /**
  * `node` with remote images allowed or not below it. A function, so a

@@ -16,6 +16,7 @@ import {
   useMemo,
   useState,
 } from 'react'
+import { MarkdownImage } from '@/components/MarkdownImage'
 import { Streamdown } from 'streamdown'
 import type { Components } from 'react-markdown'
 import { ExternalAnchor } from '@/components/ExternalAnchor'
@@ -173,6 +174,7 @@ export type ReasoningContentProps = ComponentProps<
 /** Reasoning is model output, so its links take the same path as the message
  * body's: a web or mail link opens outside the app, anything else is inert. */
 const REASONING_COMPONENTS: Components = {
+  img: MarkdownImage,
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   a: ({ node: _node, href, children, ...rest }) => (
     <ExternalAnchor {...rest} href={href}>

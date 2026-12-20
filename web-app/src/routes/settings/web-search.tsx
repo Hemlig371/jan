@@ -13,7 +13,8 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { useTranslation } from '@/i18n/react-i18next-compat'
 import { Input } from '@/components/ui/input'
-import { EyeOff, Eye, ChevronsUpDown } from 'lucide-react'
+import { useRemoteImagesAllowed } from '@/lib/extensions/remoteImages'
+import { GlobeIcon, EyeOff, Eye, ChevronsUpDown } from 'lucide-react'
 import { useState } from 'react'
 import { cn } from '@/lib/utils'
 import {
@@ -28,12 +29,14 @@ export const Route = createFileRoute(route.settings.web_search as any)({
   component: WebSearchContent,
 })
 
-const ProviderFavicon = ({ src }: { src: string }) => (
+const ProviderFavicon = ({ src }: { src: string }) => useRemoteImagesAllowed() ? (
   <img
     src={src}
     alt=""
     className="size-4 shrink-0 rounded-full border border-border/50 bg-white object-contain"
   />
+) : (
+  <GlobeIcon className="size-4 shrink-0" />
 )
 
 function WebSearchContent() {

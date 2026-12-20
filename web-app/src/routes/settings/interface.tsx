@@ -29,6 +29,8 @@ function InterfaceSettings() {
     setColoredUserBubble,
     renderHtmlArtifacts,
     setRenderHtmlArtifacts,
+    autoLoadExternalImages,
+    setAutoLoadExternalImages,
     autoGenerateTitle,
     setAutoGenerateTitle,
     runNotifications,
@@ -110,6 +112,16 @@ function InterfaceSettings() {
                   <Switch
                     checked={renderHtmlArtifacts}
                     onCheckedChange={setRenderHtmlArtifacts}
+                  />
+                }
+              />
+              <CardItem
+                title={t('settings:interface.autoLoadExternalImages')}
+                description={t('settings:interface.externalImagesDesc')}
+                actions={
+                  <Switch
+                    checked={autoLoadExternalImages}
+                    onCheckedChange={setAutoLoadExternalImages}
                   />
                 }
               />

@@ -1,6 +1,6 @@
 
 import { Components, ExtraProps } from 'react-markdown'
-import { memo, useDeferredValue, useMemo } from 'react'
+import { memo, useContext, useDeferredValue, useMemo } from 'react'
 import {
   cn,
   disableIndentedCodeBlockPlugin,
@@ -27,9 +27,11 @@ import 'katex/dist/katex.min.css'
 import { MermaidError } from '@/components/MermaidError'
 import { CitationLink } from '@/components/CitationLink'
 import { WebCitationChip } from '@/components/WebCitationChip'
+import { MarkdownImage } from '@/components/MarkdownImage'
 import { MarkdownTable } from '@/components/MarkdownTable'
 import { externalHref, openExternalUrl } from '@/lib/externalLink'
 import {
+  RemoteImagesContext,
   useRemoteImagesAllowed,
   withRemoteImages,
 } from '@/lib/extensions/remoteImages'
@@ -144,6 +146,21 @@ interface MarkdownProps {
 const REMARK_PLUGINS = [remarkGfm, remarkMath, disableIndentedCodeBlockPlugin]
 const REHYPE_PLUGINS = [rehypeKatex, restrictChatLinks, defaultRehypePlugins.harden]
 const NO_REMOTE_IMAGE_REHYPE_PLUGINS = [...REHYPE_PLUGINS, dropRemoteImages]
+// Mermaid image shapes load outside the Markdown image component.
+// Keep only diagrams containing image markup as code until opt-in.
+function guardDiagramImages() {
+  return (tree: Root) => {
+    visit(tree, 'element', (node) => {
+      if (node.tagName !== 'code') return
+      const classes = node.properties.className
+      if (!Array.isArray(classes) || !classes.includes('language-mermaid')) return
+      if (node.children.some((c) => c.type === 'text' && /(?:\bimg["']?\s*:|<img\b)/i.test(c.value))) {
+        node.properties.className = ['language-text']
+      }
+    })
+  }
+}
+const MANUAL_IMAGE_REHYPE_PLUGINS = [...REHYPE_PLUGINS, guardDiagramImages]
 const STREAMDOWN_PLUGINS = { code, mermaid, cjk }
 // Mermaid draws in the browser, after the rehype pass, and its image shape
 // (`A@{ img: "https://..." }`) loads whatever URL the diagram names. Content
@@ -298,7 +315,7 @@ function RenderMarkdownComponent({
   isStreaming,
   noRemoteImages: noRemoteImagesProp,
 }: MarkdownProps) {
-  const remoteImagesAllowed = useRemoteImagesAllowed()
+  const remoteImagesAllowed = useContext(RemoteImagesContext)
   const noRemoteImages = noRemoteImagesProp || !remoteImagesAllowed
   const renderHtmlArtifacts = useInterfaceSettings(
     (s) => s.renderHtmlArtifacts
@@ -367,7 +384,7 @@ function RenderMarkdownComponent({
       }
       return <>{children}</>
     }
-    return { a: Anchor, table: MarkdownTable, ...(components ?? {}) } as Components
+    return { a: Anchor, table: MarkdownTable, ...(components ?? {}), img: MarkdownImage } as Components
   }, [components, messageId])
 
   // Interactive HTML artifacts: only when the user opted in and the stream is
@@ -450,6 +467,7 @@ function StreamdownViewComponent({
   messageId,
   noRemoteImages,
 }: StreamdownViewProps) {
+  const allowImages = useRemoteImagesAllowed()
   const mermaidOptions = useMemo(
     () =>
       messageId
@@ -485,7 +503,9 @@ function StreamdownViewComponent({
       className={mergedClassName}
       remarkPlugins={REMARK_PLUGINS}
       rehypePlugins={
-        noRemoteImages ? NO_REMOTE_IMAGE_REHYPE_PLUGINS : REHYPE_PLUGINS
+        noRemoteImages
+          ? NO_REMOTE_IMAGE_REHYPE_PLUGINS
+          : allowImages ? REHYPE_PLUGINS : MANUAL_IMAGE_REHYPE_PLUGINS
       }
       components={effectiveComponents}
       plugins={

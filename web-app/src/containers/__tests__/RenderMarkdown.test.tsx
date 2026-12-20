@@ -631,7 +631,7 @@ describe('RenderMarkdown', () => {
       const webCitation = container.querySelector(
         'a[href="https://example.com/source"]'
       )
-      expect(webCitation?.querySelector('img')).toBeTruthy()
+      expect(webCitation?.querySelector('img')).toBeNull()
       expect(webCitation?.hasAttribute('target')).toBe(false)
       vi.mocked(openExternalUrl).mockClear()
       expect(fireEvent.click(webCitation!)).toBe(false)
@@ -643,7 +643,7 @@ describe('RenderMarkdown', () => {
   })
 
   describe('web citation markers', () => {
-    it('renders a [[cite:URL]] marker as a favicon link to the source', () => {
+    it('renders a [[cite:URL]] marker as a local icon link to the source', () => {
       const { container } = render(
         <RenderMarkdown
           content={'Paris is the capital of France.[[cite:https://en.wikipedia.org/wiki/Paris]]'}
@@ -654,7 +654,7 @@ describe('RenderMarkdown', () => {
         'a[href="https://en.wikipedia.org/wiki/Paris"]'
       )
       expect(link).toBeTruthy()
-      expect(link?.querySelector('img')).toBeTruthy()
+      expect(link?.querySelector('img')).toBeNull()
       // The raw marker text must not leak into the rendered output.
       expect(container.textContent).not.toContain('[[cite:')
     })
@@ -670,7 +670,7 @@ describe('RenderMarkdown', () => {
         'a[href="https://example.com/article/foo-bar"]'
       )
       expect(link).toBeTruthy()
-      expect(link?.querySelector('img')).toBeTruthy()
+      expect(link?.querySelector('img')).toBeNull()
       expect(container.textContent).not.toContain('[[cite:')
     })
 
@@ -785,11 +785,31 @@ describe('RenderMarkdown', () => {
       )
     })
 
-    it('loads remote images when the content is not extension-authored', () => {
+    it('only loads the requested image and resets consent on URL change', () => {
+      const { container, rerender } = render(
+        <RenderMarkdown content="![one](https://example.com/a) ![two](https://example.com/b)" />
+      )
+      expect(container.querySelector('img')).toBeNull()
+      fireEvent.click(container.querySelector('button')!)
+      expect(container.querySelectorAll('img')).toHaveLength(1)
+      rerender(<RenderMarkdown content="![one](https://example.com/c)" />)
+      expect(container.querySelector('img')).toBeNull()
+    })
+
+    afterEach(() => {
+      useInterfaceSettings.getState().setAutoLoadExternalImages(false)
+    })
+
+    it('loads remote images on opt-in unless extension-authored', () => {
+      useInterfaceSettings.getState().setAutoLoadExternalImages(true)
       const { container } = render(
         <RenderMarkdown content={'![pixel](https://example.com/p.png)'} />
       )
       expect(container.querySelector('img')).toBeTruthy()
+      const restricted = render(
+        <RenderMarkdown noRemoteImages content="![pixel](https://example.com/p.png)" />
+      )
+      expect(restricted.container.querySelector('img, button')).toBeNull()
     })
   })
 })
