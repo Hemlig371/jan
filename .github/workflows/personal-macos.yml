@@ -11,7 +11,7 @@ jobs:
     uses: ./.github/workflows/template-tauri-build-macos-external.yml
     with:
       ref: ${{ github.sha }}
-      new_version: '0.9.0-1'
+      new_version: '0.9.1-1'
       channel: nightly
       personal: true
       engine_variant: metal
