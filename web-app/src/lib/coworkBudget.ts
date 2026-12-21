@@ -8,10 +8,10 @@
  */
 
 /** Model turns in one user request. Generous: real work runs long. */
-export const MAX_AGENT_STEPS = 100
+export const MAX_AGENT_STEPS = 300
 
 /** Tighter for a nested run, which should be a focused errand. */
-export const MAX_SUBAGENT_STEPS = 30
+export const MAX_SUBAGENT_STEPS = 100
 
 /**
  * Token spend for one user request, matching what the Rust loop enforced.
@@ -93,9 +93,10 @@ export type BudgetStop = 'steps' | 'tokens' | null
 /** Which cap, if any, this run has reached. */
 export function budgetExceeded(
   state: BudgetState,
-  maxSteps: number = MAX_AGENT_STEPS
+  maxSteps: number = MAX_AGENT_STEPS,
+  maxTokens = MAX_SESSION_TOKENS
 ): BudgetStop {
   if (state.step >= maxSteps) return 'steps'
-  if (state.sessionTokens >= MAX_SESSION_TOKENS) return 'tokens'
+  if (state.sessionTokens >= maxTokens) return 'tokens'
   return null
 }

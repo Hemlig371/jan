@@ -413,6 +413,7 @@ export async function runTurn(opts: {
   deps: RunDeps
   signal: AbortSignal
   maxSteps?: number
+  maxTokens?: number
   /** Tokens already spent by this session, which the caps apply across. */
   sessionTokens?: number
 }): Promise<RunOutcome> {
@@ -437,7 +438,8 @@ export async function runTurn(opts: {
     }
     const overBudget = budgetExceeded(
       { step, sessionTokens: spend.spent },
-      maxSteps
+      maxSteps,
+      opts.maxTokens
     )
     if (overBudget) {
       return {

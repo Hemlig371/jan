@@ -753,6 +753,7 @@ export function CoworkPage() {
       }
 
       outcome = await runTurn({
+        maxTokens: JAN_PERSONAL ? Infinity : undefined,
         messages,
         signal: controller.signal,
         // Starts at zero each request, matching Rust: `SessionBudget` is built

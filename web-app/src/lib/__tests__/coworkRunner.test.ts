@@ -306,6 +306,15 @@ describe('runTurn', () => {
     expect(out.steps).toBe(3)
   })
 
+  it('lets the Personal parent continue past the child token cap', async () => {
+    const out = await runTurn({
+      messages: [user('hi')], deps: deps([textStep('ok')]),
+      signal: new AbortController().signal, sessionTokens: MAX_SESSION_TOKENS,
+      maxTokens: Infinity,
+    })
+    expect(out.stoppedBy).toBe('done')
+  })
+
   it('stops on the session token budget, counting tokens spent earlier', async () => {
     const d = deps([toolStep('read'), ...[textStep('x')]])
     const out = await runTurn({
