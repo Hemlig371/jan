@@ -29,9 +29,8 @@ export function compactLimits(
 ) {
   const value = (key: string) => positive(settings?.[key]?.controller_props?.value)
   const window = positive(live) ?? value('ctx_len') ?? value('context_length')
-  if (!window) throw new CompactError('unknown')
   return {
-    window: Math.min(window, positive(params.max_context_tokens) ?? Infinity,
+    window: Math.min(window ?? Infinity, positive(params.max_context_tokens) ?? Infinity,
       value('max_context_tokens') ?? Infinity),
     output: Math.min(positive(params.max_output_tokens) ?? Infinity,
       positive(params.max_tokens) ?? Infinity, value('max_output_tokens') ?? Infinity,

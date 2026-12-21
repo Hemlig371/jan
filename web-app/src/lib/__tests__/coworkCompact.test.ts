@@ -52,12 +52,23 @@ describe('manual Cowork compact', () => {
     expect(prompt).not.toContain(`user: ${n - n / 8}xxxx`)
   })
 
-  it('uses live context first, applies caps and refuses unknown windows', () => {
+  it('uses live context first, applies caps and respects explicit limits without window metadata', () => {
     const settings = { ctx_len: { key: 'ctx_len', title: '', description: '', controller_type: 'input', controller_props: { value: '8000' } } }
     expect(compactLimits(settings, 18000, { max_context_tokens: 15000, max_tokens: 900 }))
       .toEqual({ window: 15000, output: 900 })
     expect(compactLimits(settings, undefined, {}).window).toBe(8000)
-    expect(() => compactLimits(undefined, 0, { max_tokens: 2000 })).toThrow('unknown')
+    expect(compactLimits(undefined, 0, { max_context_tokens: 13000 }).window).toBe(13000)
+  })
+
+  it('uses the conversation target and output cap without window metadata', async () => {
+    const model = mock()
+    const messages = history()
+    const result = await compactCowork(messages, async () => ({
+      model, ...compactLimits(undefined, 0, { max_tokens: 900 }),
+    }), current)
+    expect(model.doGenerateCalls[0].maxOutputTokens).toBe(900)
+    expect(result?.[0].role).toBe('system')
+    expect(result?.at(-1)).toBe(messages.at(-1))
   })
 
   it('reduces output before sacrificing input', async () => {
