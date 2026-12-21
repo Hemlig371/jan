@@ -163,6 +163,26 @@ impl ConsentStore {
         self.persistence.set(persistence).is_ok()
     }
 
+    /// Probe without side effects, or authorize a fresh child call under the
+    /// same lock. Never inherit a one-shot approval or enqueue a prompt.
+    pub fn child_mcp(&self, req: ConsentRequest, authorize: bool) -> Verdict {
+        let mut inner = self.lock();
+        if req.origin != ToolOrigin::Mcp
+            || req.server.as_deref().unwrap_or_default().is_empty()
+            || req.strict
+            || !explicit_grant(&inner, &req)
+        {
+            return Verdict::Ask;
+        }
+        if authorize {
+            if inner.asked.contains_key(&req.call_id) || inner.authorized.contains_key(&req.call_id) {
+                return Verdict::Ask;
+            }
+            inner.authorized.insert(req.call_id.clone(), req);
+        }
+        Verdict::Allowed
+    }
+
     /// A call id still pending (asked, or authorized and not yet used) keeps
     /// its first request: repeating it returns the same verdict, and asking
     /// under other parameters is refused rather than swapping what the user saw.
@@ -345,6 +365,10 @@ fn covered(inner: &Inner, req: &ConsentRequest) -> bool {
     if req.origin == ToolOrigin::Mcp && inner.saved.allow_all_mcp {
         return true;
     }
+    explicit_grant(inner, req)
+}
+
+fn explicit_grant(inner: &Inner, req: &ConsentRequest) -> bool {
     let key = grant_key(&req.tool, req.server.as_deref(), req.origin);
     if inner.saved.tools.contains(&key) {
         return true;
@@ -389,6 +413,37 @@ mod tests {
         fn save(&self, grants: &SavedGrants) {
             *self.0.lock().unwrap() = Some(grants.clone());
         }
+    }
+
+    #[test]
+    fn child_mcp_requires_explicit_grants_and_never_prompts() {
+        let s = ConsentStore::default();
+        let mut r = req("t", "id", "read", Some("db"), ToolOrigin::Mcp);
+        assert_eq!(s.child_mcp(r.clone(), true), Verdict::Ask);
+        assert!(!s.answer("id", ConsentAnswer::AllowAlways));
+        assert_eq!(s.request(r.clone()), Ok(Verdict::Ask));
+        assert!(s.answer("id", ConsentAnswer::AllowOnce));
+        assert_eq!(s.child_mcp(r.clone(), true), Verdict::Ask);
+        r.call_id = "parent".into();
+        assert_eq!(s.request(r.clone()), Ok(Verdict::Ask));
+        assert!(s.answer("parent", ConsentAnswer::AllowThread));
+        s.set_allow_all_mcp(true);
+        r.call_id = "child".into();
+        assert_eq!(s.child_mcp(r.clone(), false), Verdict::Allowed);
+        assert_eq!(s.child_mcp(r.clone(), true), Verdict::Allowed);
+        assert_eq!(s.child_mcp(r.clone(), true), Verdict::Ask);
+        assert!(s.consume("t", "child", "read", Some("db"), ToolOrigin::Mcp).is_ok());
+        r.strict = true;
+        assert_eq!(s.child_mcp(r.clone(), true), Verdict::Ask);
+        r.strict = false;
+        r.thread_id = "other".into();
+        assert_eq!(s.child_mcp(r.clone(), true), Verdict::Ask);
+        s.set_allow_all_mcp(false);
+        assert_eq!(s.request(r.clone()), Ok(Verdict::Ask));
+        assert!(s.answer("child", ConsentAnswer::AllowAlways));
+        assert_eq!(s.child_mcp(r.clone(), false), Verdict::Allowed);
+        assert!(s.revoke(GrantKind::Server, "db"));
+        assert_eq!(s.child_mcp(r, true), Verdict::Ask);
     }
 
     #[test]

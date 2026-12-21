@@ -7,6 +7,28 @@ import type { useToolApprovalRequests } from '@/hooks/useToolApprovalRequests'
 
 type Approvals = ReturnType<typeof useToolApprovalRequests.getState>
 
+// Only expose aliases from the parent's current route with an explicit grant.
+// Keep the original MCPTool identity to reject aliases reused after a refresh.
+export async function childToolSnapshot<T>(
+  advertised: Record<string, T>,
+  catalog: ReadonlyMap<string, MCPTool>,
+  permitted: (tool: MCPTool) => Promise<boolean>
+) {
+  const tools = { ...advertised }
+  const mcp = new Map<string, MCPTool>()
+  await Promise.all([...catalog].map(async ([name, tool]) => {
+    if (Object.prototype.hasOwnProperty.call(tools, name) && await permitted(tool).catch(() => false)) {
+      mcp.set(name, tool)
+    } else delete tools[name]
+  }))
+  return { tools, mcp }
+}
+
+type ChildAuthorization = {
+  authorize: () => Promise<boolean>
+  discard: () => void
+}
+
 export async function callMcp(
   service: MCPService,
   args: Parameters<MCPService['callToolWithCancellation']>[0],
@@ -28,7 +50,7 @@ export async function dispatchCoworkMcp(
   tool: MCPTool | undefined,
   threadId: string,
   service: MCPService,
-  approvals: Approvals,
+  approvals: Approvals | ChildAuthorization,
   signal: AbortSignal,
   allowed: () => boolean,
   strict: boolean,
@@ -36,12 +58,17 @@ export async function dispatchCoworkMcp(
 ): Promise<ToolOutcome> {
   const denied = { output: 'MCP tool call refused.', isError: true }
   if (!tool || !allowed() || signal.aborted) return denied
-  const cancel = () => approvals.clearPendingForThread(threadId)
-  signal.addEventListener('abort', cancel, { once: true })
+  // A cancelled child must never clear its parent or siblings' approvals.
+  const cancel = 'authorize' in approvals
+    ? approvals.discard
+    : () => approvals.clearPendingForThread(threadId)
+  if (!('authorize' in approvals)) signal.addEventListener('abort', cancel, { once: true })
   try {
-    const approved = await untilAborted(approvals.requestApproval(
-      call.toolCallId, tool.name, threadId, tool.server, { origin: 'mcp', strict }
-    ), signal)
+    const approved = 'authorize' in approvals
+      ? !strict && await approvals.authorize()
+      : await untilAborted(approvals.requestApproval(
+          call.toolCallId, tool.name, threadId, tool.server, { origin: 'mcp', strict }
+        ), signal)
     if (!approved || signal.aborted || !allowed()) {
       if (approved) cancel()
       return denied

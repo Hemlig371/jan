@@ -1290,7 +1290,11 @@ fn output_sink(
 #[tauri::command]
 pub async fn consent_request(
     mut request: crate::consent::ConsentRequest,
+    child_authorize: Option<bool>,
 ) -> Result<crate::consent::Verdict, AgentToolsError> {
+    if let Some(authorize) = child_authorize {
+        return Ok(crate::consent::store().child_mcp(request, authorize));
+    }
     if option_env!("JAN_PERSONAL").is_some() && request.origin == crate::consent::ToolOrigin::Builtin {
         let data = workspace::host_data_folder("");
         let sandbox = workspace::ensure_thread_workspace(&data, &request.thread_id).await?;

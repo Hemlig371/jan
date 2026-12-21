@@ -14,7 +14,7 @@ vi.mock('@/hooks/useCoworkConfig', () => ({
   useCoworkConfig: { getState: () => coworkConfig },
 }))
 
-import { coworkMcpOutput, dispatchCoworkMcp } from '../coworkMcp'
+import { childToolSnapshot, coworkMcpOutput, dispatchCoworkMcp } from '../coworkMcp'
 import { dispatchCoworkTool } from '../coworkDispatch'
 import { assistantMessageFor, turnsFor, type PendingToolCall } from '../coworkRunner'
 
@@ -81,6 +81,35 @@ describe('dispatchCoworkTool', () => {
       }))
     } else expect(result.isError).toBe(true)
     expect(executeAgentTool).not.toHaveBeenCalled()
+  })
+
+  it('only advertises explicitly trusted aliases and keeps built-ins separate', async () => {
+    const tool = { name: 'write', server: 'a', inputSchema: {}, description: '' }
+    const snapshot = await childToolSnapshot(
+      { write: {}, mcp_0_a_write: {}, mcp_1_b_write: {} },
+      new Map([['mcp_0_a_write', tool], ['mcp_1_b_write', { ...tool, server: 'b' }]]),
+      async (entry) => entry.server === 'a'
+    )
+    expect(Object.keys(snapshot.tools)).toEqual(['write', 'mcp_0_a_write'])
+    expect([...snapshot.mcp.keys()]).toEqual(['mcp_0_a_write'])
+  })
+
+  it.each([true, false])('rechecks child consent without a prompt (%s)', async (approved) => {
+    const service = { callToolWithCancellation: vi.fn(() => ({
+      promise: Promise.resolve({ content: [{ text: 'ok' }] }),
+    })) }
+    const tool = { name: 'read', server: 'db', inputSchema: {}, description: '' }
+    const child = { authorize: vi.fn(async () => approved), discard: vi.fn() }
+    const run = (allowed: () => boolean) => dispatchCoworkMcp(
+      call('mcp_0_db_read'), tool, 's1', service as never, child,
+      new AbortController().signal, allowed, false, 500
+    )
+    expect((await run(() => true)).output).toBe(approved ? 'ok' : 'MCP tool call refused.')
+    let enabled = true
+    child.authorize.mockImplementationOnce(async () => { enabled = false; return true })
+    expect((await run(() => enabled)).isError).toBe(true)
+    expect(child.discard).toHaveBeenCalledOnce()
+    expect(service.callToolWithCancellation).toHaveBeenCalledTimes(approved ? 1 : 0)
   })
 
   it('refuses MCP in plan mode and for a child without parent permissions', async () => {

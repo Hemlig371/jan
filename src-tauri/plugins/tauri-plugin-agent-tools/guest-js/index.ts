@@ -591,9 +591,11 @@ export async function cancelThreadBash(threadId: string): Promise<void> {
  * call is authorized, `ask` that it waits for {@link consentAnswer}.
  */
 export async function consentRequest(
-  request: ConsentRequest
+  request: ConsentRequest,
+  // Omitted for interactive callers. Children probe first, authorize at dispatch.
+  childAuthorize?: boolean
 ): Promise<ConsentVerdict> {
-  return await invoke('plugin:agent-tools|consent_request', { request })
+  return await invoke('plugin:agent-tools|consent_request', { request, childAuthorize })
 }
 
 /** Record the user's answer to an asked call; resolves whether it may run. */

@@ -24,7 +24,7 @@ import { Bot, Command, PanelRight, Sparkles } from 'lucide-react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { cn } from '@/lib/utils'
 import { getLoadedModels } from '@janhq/tauri-plugin-llamacpp-api'
-import { threadWorkspacePath } from '@janhq/tauri-plugin-agent-tools-api'
+import { consentConsume, consentRequest, threadWorkspacePath } from '@janhq/tauri-plugin-agent-tools-api'
 import { getModelDisplayName, getProviderTitle } from '@/lib/utils'
 import { predefinedProviders } from '@/constants/providers'
 import { providerHasRemoteApiKeys } from '@/lib/provider-api-keys'
@@ -99,7 +99,9 @@ import { CoworkRunNotice } from '@/containers/CoworkRunNotice'
 import { CoworkAskCard } from '@/containers/CoworkAskCard'
 import { CoworkChatTransport } from '@/lib/coworkTransport'
 import { getCoworkEnvironment } from '@/lib/coworkEnv'
-import { dispatchCoworkMcp } from '@/lib/coworkMcp'
+import type { MCPTool } from '@/types/completion'
+import { useMCPServers } from '@/hooks/useMCPServers'
+import { childToolSnapshot, dispatchCoworkMcp } from '@/lib/coworkMcp'
 import { deriveToolOutputCap } from '@/lib/context-manager'
 import { useToolApprovalRequests } from '@/hooks/useToolApprovalRequests'
 import { useToolAvailable } from '@/hooks/useToolAvailable'
@@ -865,7 +867,21 @@ export function CoworkPage() {
                   // Resolve every subagent up front so a tool-allowlist conflict
                   // fails the whole dispatch atomically, before any child starts
                   // (as in Rust). Names are unique across the plan.
-                  const parentTools = parentToolNames(transport.advertisedTools)
+                  const enabled = (tool: MCPTool) =>
+                    !controller.signal.aborted && !runProvider?.source && !runConfig.planMode &&
+                    useCoworkSessions.getState().sessions.some((s) => s.id === sid && !s.planMode) &&
+                    transport.canUseServer(tool.server) &&
+                    !!useMCPServers.getState().mcpServers[tool.server]?.active &&
+                    !useToolAvailable.getState().isToolDisabled(tool.server, tool.name)
+                  const granted = async (tool: MCPTool, callId?: string) =>
+                    enabled(tool) && await consentRequest({
+                      threadId: sid, callId: callId ?? '', origin: 'mcp',
+                      server: tool.server, tool: tool.name,
+                    }, callId !== undefined) === 'allowed'
+                  const snapshot = await childToolSnapshot(
+                    transport.advertisedTools, transport.mcpTools, granted
+                  )
+                  const parentTools = parentToolNames(snapshot.tools)
                   const resolvedByName = new Map<string, ResolvedSubagent>()
                   for (const phase of plan.phases) {
                     for (const req of phase.subagents) {
@@ -935,7 +951,7 @@ export function CoworkPage() {
                         // The parent's instance: a second one would mean a
                         // second llama-server load for the same model.
                         model,
-                        parentTools: transport.advertisedTools,
+                        parentTools: snapshot.tools,
                         system: {
                           workspacePath,
                           readOnlyFolder: current?.folder ?? null,
@@ -947,9 +963,29 @@ export function CoworkPage() {
                         // A child never gets `todo`/`ask`/`task`, so these refuse
                         // rather than execute: a model can still emit a call to a
                         // tool that was never advertised.
-                        dispatch: (call) =>
+                        dispatch: (call, signal) =>
                           dispatchCoworkTool(call, {
                             sessionId: sid,
+                            onMcp: async (request) => {
+                              const name = request.toolName
+                              const tool = snapshot.mcp.get(name)
+                              if (!tool || (resolved.allowedTools && !resolved.allowedTools.includes(name))) {
+                                return { output: 'MCP tool call refused.', isError: true }
+                              }
+                              // Model-provided call IDs may collide across parallel children.
+                              const id = crypto.randomUUID()
+                              return dispatchCoworkMcp(
+                                { ...request, toolCallId: id }, tool, sid, serviceHub.mcp(),
+                                {
+                                  authorize: () => granted(tool, id),
+                                  discard: () => void consentConsume(sid, id, tool.name, tool.server, 'mcp')
+                                    .catch(() => {}),
+                                },
+                                signal, () => transport.mcpTools.get(name) === tool && enabled(tool),
+                                Boolean(runProvider?.source),
+                                deriveToolOutputCap(typeof ctxLen === 'number' ? ctxLen : undefined)
+                              )
+                            },
                             readOnlyFolder: current?.folder ?? null,
                             planMode: current?.planMode ?? false,
                             webSearch,

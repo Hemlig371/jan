@@ -115,13 +115,13 @@ export class CoworkChatTransport extends CustomChatTransport {
   }
 
   /**
-   * Only the built-ins advertised this run may be passed to subagents.
+   * The parent snapshot, before filtering MCP grants and child allowlists.
    *
    * A child's allowlist intersects with this rather than with the full built-in
    * list, so plan mode and a withheld `shell` propagate to children for free.
    */
   get advertisedTools(): Record<string, Tool> {
-    return this.builtTools ?? {} // Children inherit only built-ins.
+    return this.frozenTools ?? this.builtTools ?? {}
   }
 
   /** Cowork shares slot 0 with the main chat, under a thread identity of its
