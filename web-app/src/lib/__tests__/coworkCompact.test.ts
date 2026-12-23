@@ -81,6 +81,40 @@ describe('manual Cowork compact', () => {
     expect(model.doGenerateCalls[1].maxOutputTokens).toBe(700)
   })
 
+  it('keeps a final message larger than 1/8 without exceeding the 1/3 target', async () => {
+    const messages = history(8)
+    messages[7].parts = [{ type: 'text', text: 'last'.repeat(1750) }]
+    const model = mock()
+    const result = await compactCowork(messages, prepare(model), current)
+    expect(result?.slice(1)).toEqual(messages.slice(-1))
+    const target = Math.floor(estimateConversationTokens(messages) / 3)
+    expect(model.doGenerateCalls[0].maxOutputTokens)
+      .toBe(target - estimateConversationTokens(messages.slice(-1)) - 14)
+    expect(JSON.stringify(model.doGenerateCalls[0].prompt)).toContain('6xxxx')
+    expect(estimateConversationTokens(result!)).toBeLessThanOrEqual(target)
+  })
+
+  it('expands only to the start of a linked final tool pair', async () => {
+    const messages = history()
+    for (const i of [14, 15]) {
+      messages[i].role = 'assistant'
+      messages[i].parts = [{ type: 'dynamic-tool', toolName: 'read', toolCallId: 'linked',
+        state: 'output-available', input: {}, output: 'data'.repeat(1100) }]
+    }
+    const result = await compactCowork(messages, prepare(mock()), current)
+    expect(result?.slice(1)).toEqual(messages.slice(-2))
+  })
+
+  it('leaves history intact if the required tail consumes the whole target', async () => {
+    const messages = history(8)
+    messages[7].parts = [{ type: 'text', text: 'x'.repeat(15000) }]
+    const original = JSON.stringify(messages)
+    const model = mock()
+    await expect(compactCowork(messages, prepare(model), current)).rejects.toThrow('budget')
+    expect(model.doGenerateCalls).toHaveLength(0)
+    expect(JSON.stringify(messages)).toBe(original)
+  })
+
   it('keeps split tool pairs on the same side and preserves raw output', async () => {
     const messages = history()
     for (const i of [13, 14]) {

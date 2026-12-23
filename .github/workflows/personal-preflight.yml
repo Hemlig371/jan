@@ -18,6 +18,21 @@ jobs:
       NODE_OPTIONS: --max-old-space-size=4096
     steps:
       - uses: actions/checkout@v6.0.2
+      - name: Check Personal build flags and Windows installer versions
+        shell: bash
+        run: |
+          # The frontend and all three Rust consent gates must require explicit opt-in.
+          grep -Fq "JAN_PERSONAL: JSON.stringify(env.JAN_PERSONAL === 'true')" web-app/vite.config.ts
+          commands=src-tauri/plugins/tauri-plugin-agent-tools/src/commands.rs
+          test "$(grep -Fc 'option_env!("JAN_PERSONAL") == Some("true")' "$commands")" -eq 3
+          template="$RUNNER_TEMP/personal.nsis"
+          for revision in 1 2; do
+            cp src-tauri/tauri.bundle.windows.nsis.template "$template"
+            bash .github/scripts/stamp-personal-nsis.sh "$template" "0.9.2-$revision"
+            grep -Fxq "!define VERSION \"0.9.2-$revision\"" "$template"
+            grep -Fxq "!define VERSIONWITHBUILD \"0.9.2.$revision\"" "$template"
+            grep -Fxq '!define PERSONAL_LEGACY_VERSION "0.9.2"' "$template"
+          done
       - uses: actions/setup-node@v4.4.0
         with:
           node-version: 20

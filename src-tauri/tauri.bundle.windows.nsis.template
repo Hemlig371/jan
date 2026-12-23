@@ -420,6 +420,13 @@ Function PageReinstall
     ReadRegStr $R0 HKLM "$R6" "DisplayVersion"
   ${Else}
     ReadRegStr $R0 SHCTX "${UNINSTKEY}" "DisplayVersion"
+    !ifdef PERSONAL_LEGACY_VERSION
+      ; Older Personal installers dropped the revision. A bare X.Y.Z would
+      ; otherwise compare newer than every X.Y.Z-N under SemVer.
+      ${If} $R0 == "${PERSONAL_LEGACY_VERSION}"
+        StrCpy $R0 "${PERSONAL_LEGACY_VERSION}-0"
+      ${EndIf}
+    !endif
   ${EndIf}
   ${IfThen} $R0 == "" ${|} StrCpy $R4 "$(unknown)" ${|}
 

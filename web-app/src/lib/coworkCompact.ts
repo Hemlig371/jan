@@ -96,7 +96,9 @@ function tailStart(messages: UIMessage[], budget: number) {
   let earliest = split
   for (let i = split - 1; i >= 0; i--) {
     budget -= estimateMessageTokens(messages[i])
-    if (budget < 0) break
+    // Prefer 1/8, but keep at least the last complete message and its
+    // linked tool calls. The overall 1/3 target still limits the result.
+    if (budget < 0 && split < messages.length) break
     earliest = Math.min(earliest, starts[i])
     if (i === earliest) split = i
   }

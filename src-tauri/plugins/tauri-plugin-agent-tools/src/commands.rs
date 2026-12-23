@@ -1006,7 +1006,7 @@ async fn execute_tool_inner(
     // the user's answer for that one call (see `consent`).
     if is_chat && read_only_project.is_some() && CHAT_FOLDER_ASKED.contains(&name.as_str())
     {
-        let scope = if option_env!("JAN_PERSONAL").is_some() {
+        let scope = if option_env!("JAN_PERSONAL") == Some("true") {
             Some(folder_scope(read_only_project.as_deref().unwrap_or_default(), &attached, writable)?)
         } else {
             None
@@ -1295,7 +1295,7 @@ pub async fn consent_request(
     if let Some(authorize) = child_authorize {
         return Ok(crate::consent::store().child_mcp(request, authorize));
     }
-    if option_env!("JAN_PERSONAL").is_some() && request.origin == crate::consent::ToolOrigin::Builtin {
+    if option_env!("JAN_PERSONAL") == Some("true") && request.origin == crate::consent::ToolOrigin::Builtin {
         let data = workspace::host_data_folder("");
         let sandbox = workspace::ensure_thread_workspace(&data, &request.thread_id).await?;
         let Some((Some(folder), writable)) = chat_folder_record(&data, &request.thread_id)? else {
@@ -1333,7 +1333,7 @@ pub async fn consent_consume(
     server: Option<String>,
     origin: crate::consent::ToolOrigin,
 ) -> Result<(), AgentToolsError> {
-    if option_env!("JAN_PERSONAL").is_some() && origin == crate::consent::ToolOrigin::Builtin {
+    if option_env!("JAN_PERSONAL") == Some("true") && origin == crate::consent::ToolOrigin::Builtin {
         return Err("Built-in authorization requires execution".to_string().into());
     }
     Ok(crate::consent::store().consume(&thread_id, &call_id, &tool, server.as_deref(), origin)?)
