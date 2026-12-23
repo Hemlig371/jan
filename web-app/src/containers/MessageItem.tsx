@@ -50,6 +50,7 @@ import { PromptProgress } from '@/components/PromptProgress'
 import { useServiceHub } from '@/hooks/useServiceHub'
 import { useToolApprovalRequests } from '@/hooks/useToolApprovalRequests'
 import { parseCitationsFromToolOutput } from '@/lib/citation-parser'
+import { parseWebFetchOutput } from '@/lib/toolPresentation'
 import type { RagCitation, WebCitation } from '@/components/Citations'
 import { useGroundingStore } from '@/stores/grounding-store'
 import { useWebCitationStore } from '@/stores/web-citation-store'
@@ -247,9 +248,10 @@ export const MessageItem = memo(
     // Aggregate RAG citations in part order and record each rag tool part's
     // base offset, so its card numbers/anchors continue the same global
     // sequence the inline superscript markers use.
-    const { ragCitations, citationOffsets, webCitations } = useMemo(() => {
+    const { ragCitations, citationOffsets, webCitations, fetchedPages } = useMemo(() => {
       const out: RagCitation[] = []
       const web: WebCitation[] = []
+      const fetchedPages: WebCitation[] = []
       const offsets = new Map<number, number>()
       if (message.role === 'assistant') {
         const parts = message.parts as any[]
@@ -260,6 +262,10 @@ export const MessageItem = memo(
           // A contributed tool's output is its extension's text: citations in
           // it would put favicons from any host in the footer and the chips.
           if (isExtensionToolName(part.type.slice('tool-'.length))) continue
+          if (part.type === 'tool-web_fetch') {
+            const page = parseWebFetchOutput(part.output)
+            if (page?.url) fetchedPages.push({ url: page.url, title: page.title })
+          }
           const parsed = parseCitationsFromToolOutput(part.output)
           if (parsed?.kind === 'rag') {
             offsets.set(i, out.length)
@@ -269,7 +275,7 @@ export const MessageItem = memo(
           }
         }
       }
-      return { ragCitations: out, citationOffsets: offsets, webCitations: web }
+      return { ragCitations: out, citationOffsets: offsets, webCitations: web, fetchedPages }
     }, [message.parts, message.role])
 
     const serviceHub = useServiceHub()
@@ -306,9 +312,9 @@ export const MessageItem = memo(
 
     const setWebCitations = useWebCitationStore((s) => s.setForMessage)
     useEffect(() => {
-      if (!webCitations.length) return
-      setWebCitations(message.id, webCitations)
-    }, [webCitations, message.id, setWebCitations])
+      // Retry can reuse the message id. An empty result clears the old sources.
+      setWebCitations(message.id, [...fetchedPages, ...webCitations])
+    }, [webCitations, fetchedPages, message.id, setWebCitations])
 
     // Extract file metadata from message text (for user messages with attachments)
     const attachedFiles = useMemo(() => {

@@ -7,16 +7,22 @@ type State = {
 }
 
 const fingerprint = (map: Record<string, WebCitation>) =>
-  Object.keys(map).sort().join('|')
+  JSON.stringify(Object.keys(map).sort())
 
 export const useWebCitationStore = create<State>((set) => ({
   byMessageId: {},
   setForMessage: (messageId, citations) => {
-    if (!messageId || !citations.length) return
+    if (!messageId) return
     const map: Record<string, WebCitation> = {}
     for (const c of citations) map[c.url] = c
     set((s) => {
       const prev = s.byMessageId[messageId]
+      if (!citations.length) {
+        if (!prev) return s
+        const byMessageId = { ...s.byMessageId }
+        delete byMessageId[messageId]
+        return { byMessageId }
+      }
       if (prev && fingerprint(prev) === fingerprint(map)) return s
       return { byMessageId: { ...s.byMessageId, [messageId]: map } }
     })

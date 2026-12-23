@@ -16,11 +16,14 @@ export const WebCitationChip = memo(
     const citation = useWebCitationStore((s) =>
       messageId ? s.byMessageId[messageId]?.[url] : undefined
     )
+    const allowImages = useRemoteImagesAllowed()
+    if (!citation) return <ExternalAnchor href={url}>{url}</ExternalAnchor>
+
     const host = hostOf(url)
     // Off in content an extension authored: the favicon is fetched from a host
     // the citation names, or from the favicon service with that host in the
     // query, so the extension could reach any host through it.
-    const favicon = useRemoteImagesAllowed()
+    const favicon = allowImages
       ? citation?.favicon || faviconForUrl(url)
       : undefined
     return (
