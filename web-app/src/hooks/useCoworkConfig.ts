@@ -4,6 +4,10 @@ import { localStorageKey } from '@/constants/localStorage'
 import { backendStorage } from '@/lib/backendStorage'
 
 type CoworkConfigState = {
+  coworkPrompt?: string
+  subagentsPrompt?: string
+  setCoworkPrompt: (prompt: string) => void
+  setSubagentsPrompt: (prompt: string) => void
   compactPrompt?: string
   setCompactPrompt: (prompt: string) => void
   /**
@@ -21,6 +25,8 @@ export const useCoworkConfig = create<CoworkConfigState>()(
   persist(
     (set) => ({
       networkEnabled: true,
+      setCoworkPrompt: (prompt) => set({ coworkPrompt: prompt.trim() || undefined }),
+      setSubagentsPrompt: (prompt) => set({ subagentsPrompt: prompt.trim() || undefined }),
       setCompactPrompt: (prompt) => set({ compactPrompt: prompt.trim() || undefined }),
       setNetworkEnabled: (networkEnabled) => set({ networkEnabled }),
     }),

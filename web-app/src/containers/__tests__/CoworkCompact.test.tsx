@@ -22,7 +22,31 @@ vi.mock('@/stores/titlebar-layout-store', () => ({
   TITLEBAR_HEIGHT: 40, useTitlebarLayout: () => 0,
 }))
 
-describe('Cowork Compact', () => {
+describe('Cowork prompts', () => {
+  it('persists and resets parent instructions independently of Compact', async () => {
+    const store = useCoworkConfig
+    const { setCoworkPrompt, setSubagentsPrompt, setCompactPrompt } = store.getState()
+    setCompactPrompt('Summarize')
+    setCoworkPrompt('Main')
+    setSubagentsPrompt('Delegate')
+    const key = store.persist.getOptions().name
+    const saved = localStorage.getItem(key)!
+    setCoworkPrompt('')
+    setSubagentsPrompt('')
+    localStorage.setItem(key, saved)
+    await store.persist.rehydrate()
+    expect(store.getState()).toMatchObject({
+      coworkPrompt: 'Main', subagentsPrompt: 'Delegate', compactPrompt: 'Summarize',
+    })
+    setCoworkPrompt('')
+    expect(store.getState().coworkPrompt).toBeUndefined()
+    expect(store.getState().subagentsPrompt).toBe('Delegate')
+    setSubagentsPrompt('  ')
+    expect(store.getState().subagentsPrompt).toBeUndefined()
+    expect(store.getState().compactPrompt).toBe('Summarize')
+    setCompactPrompt('')
+  })
+
   it('persists custom instructions and restores the default', async () => {
     const store = useCoworkConfig
     store.getState().setCompactPrompt('Custom {{summary_budget}}')

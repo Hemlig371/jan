@@ -2,6 +2,8 @@ import { describe, it, expect } from 'vitest'
 import {
   buildCoworkSystemPrompt,
   buildSubagentSystemPrompt,
+  DEFAULT_COWORK_PROMPT,
+  DEFAULT_SUBAGENTS_PROMPT,
   PLAN_REVIEW_QUESTION_ID,
 } from '../coworkPrompt'
 
@@ -17,6 +19,62 @@ const opts = (over = {}) => ({
 })
 
 describe('buildCoworkSystemPrompt', () => {
+  it('preserves the complete default prompt from 5ae3ca0, including whitespace', () => {
+    const input = opts({ subagentNames: ['reviewer'] })
+    const original = `You are Jan, an agent working on the user’s behalf inside the Jan desktop app. Work autonomously: investigate with your tools before answering, and prefer acting over asking. Be concise; the user sees your tool calls, so do not narrate them.
+
+# Guidelines
+
+- Read before you write. Never edit a file you have not read in this session.
+- Prefer targeted edits over rewriting a whole file.
+- Verify your work: run it, or read back what you wrote.
+- If a tool fails, read the error and adapt. Do not retry an identical call.
+- Use the \`todo\` tool for any task with more than a couple of steps, and keep it current.
+- Use \`ask\` only when the answer materially changes the work.
+
+# Workspace
+
+You have one writable directory, your workspace: \`/data/agent-workspace/sessions/s1\`.
+Relative paths resolve against it. Everything you create must live here.
+
+No project folder is attached, so there is nothing outside the workspace to read.
+
+# Subagents
+
+The \`task\` tool runs a nested agent that does not see this conversation.
+State everything it needs in \`description\`. Use one for work that is
+self-contained and would otherwise flood your own context.
+Strongly prefer a subagent for long or repetitive jobs -- a broad
+research sweep, working through many files, generating and then
+verifying a large output. Delegating keeps your own context focused on
+the plan, and a backgrounded subagent works while you continue.
+Once you hand a task to a subagent it is theirs -- do not do that same
+work yourself; spend the time on other steps and use its answer when it
+arrives.
+Available: reviewer.`
+    expect(buildCoworkSystemPrompt(input)).toBe(original)
+    expect(buildCoworkSystemPrompt({
+      ...input, coworkPrompt: '  ', subagentsPrompt: '',
+    })).toBe(original)
+  })
+
+  it('replaces only the selected parent blocks and keeps the live roster', () => {
+    const input = opts({
+      subagentNames: ['reviewer', 'tester'], readOnlyFolder: '/repo',
+      environment: { date: 'today', os: 'Linux' },
+      memoryCatalog: [{ name: 'note', summary: 'context' }], webSearch: true,
+    })
+    const original = buildCoworkSystemPrompt(input)
+    const custom = { ...input, coworkPrompt: 'My role', subagentsPrompt: 'My rules' }
+    expect(buildCoworkSystemPrompt(custom)).toBe(original
+      .replace(DEFAULT_COWORK_PROMPT, 'My role')
+      .replace(DEFAULT_SUBAGENTS_PROMPT, 'My rules'))
+    expect(buildCoworkSystemPrompt(custom)).toContain('Available: reviewer, tester.')
+    expect(buildCoworkSystemPrompt({ ...custom, planMode: true })).not.toContain('My rules')
+    expect(buildCoworkSystemPrompt({ ...custom, subagentNames: [] })).not.toContain('My rules')
+    expect(buildSubagentSystemPrompt('Child', custom)).toBe(buildSubagentSystemPrompt('Child', input))
+  })
+
   it('names the workspace as the writable directory', () => {
     const p = buildCoworkSystemPrompt(opts())
     expect(p).toContain('/data/agent-workspace/sessions/s1')

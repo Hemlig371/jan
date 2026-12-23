@@ -26,6 +26,7 @@ import {
 } from '@tabler/icons-react'
 import { toast } from 'sonner'
 import { useTranslation } from '@/i18n/react-i18next-compat'
+import { DEFAULT_COWORK_PROMPT, DEFAULT_SUBAGENTS_PROMPT } from '@/lib/coworkPrompt'
 import { DEFAULT_COMPACT_PROMPT } from '@/lib/coworkCompactPrompt'
 import { useCoworkConfig } from '@/hooks/useCoworkConfig'
 import { getSandboxStatus } from '@/lib/agentTools'
@@ -70,10 +71,37 @@ const SKILL_TEMPLATE = '---\ndescription: \n---\n\n'
 
 function CoworkSettingsContent() {
   const { t } = useTranslation()
-  const compactPrompt = useCoworkConfig((s) => s.compactPrompt)
-  const setCompactPrompt = useCoworkConfig((s) => s.setCompactPrompt)
-  const networkEnabled = useCoworkConfig((s) => s.networkEnabled)
-  const setNetworkEnabled = useCoworkConfig((s) => s.setNetworkEnabled)
+  const config = useCoworkConfig()
+  const prompts = [
+    {
+      name: 'Cowork',
+      description: t('settings:cowork.coworkPromptDesc'),
+      title: t('settings:cowork.editCoworkPrompt'),
+      hint: t('settings:cowork.coworkPromptHint'),
+      defaultText: DEFAULT_COWORK_PROMPT,
+      value: config.coworkPrompt,
+      save: config.setCoworkPrompt,
+    },
+    {
+      name: 'Subagents',
+      description: t('settings:cowork.subagentsPromptDesc'),
+      title: t('settings:cowork.editSubagentsPrompt'),
+      hint: t('settings:cowork.subagentsPromptHint'),
+      defaultText: DEFAULT_SUBAGENTS_PROMPT,
+      value: config.subagentsPrompt,
+      save: config.setSubagentsPrompt,
+    },
+    {
+      name: 'Compact',
+      description: t('settings:cowork.compactPromptDesc'),
+      title: t('settings:cowork.editCompactPrompt'),
+      hint: t('settings:cowork.compactBudgetHint'),
+      defaultText: DEFAULT_COMPACT_PROMPT,
+      value: config.compactPrompt,
+      save: config.setCompactPrompt,
+    },
+  ]
+  const { networkEnabled, setNetworkEnabled } = config
   // `undefined` until the probe answers, so the row reads as "checking" rather
   // than briefly claiming there is no sandbox.
   const [sandbox, setSandbox] = useState<SandboxStatus | undefined>()
@@ -82,6 +110,9 @@ function CoworkSettingsContent() {
   const [skills, setSkills] = useState<SkillMeta[]>([])
   const [memories, setMemories] = useState<string[]>([])
   const [editor, setEditor] = useState<Editor | null>(null)
+  const activePrompt = editor?.kind === 'prompt'
+    ? prompts.find((p) => p.name === editor.original)
+    : undefined
   const [saving, setSaving] = useState(false)
 
   const refresh = useCallback(async () => {
@@ -134,8 +165,8 @@ function CoworkSettingsContent() {
     const name = editor.name.trim()
     if (!name) return
     if (editor.kind === 'prompt') {
-      if (!editor.content.trim()) return
-      setCompactPrompt(editor.content.trim() === DEFAULT_COMPACT_PROMPT ? '' : editor.content)
+      if (!activePrompt || !editor.content.trim()) return
+      activePrompt.save(editor.content.trim() === activePrompt.defaultText ? '' : editor.content)
       setEditor(null)
       return
     }
@@ -312,23 +343,26 @@ function CoworkSettingsContent() {
             </Card>
 
             <Card header={<h1 className="text-foreground font-studio font-medium text-base mb-2">{t('settings:cowork.prompts')}</h1>}>
-              <CardItem
-                title="Compact"
-                description={t('settings:cowork.compactPromptDesc')}
-                actions={
-                  <Button
-                    variant="ghost"
-                    size="icon-xs"
-                    title={t('common:edit')}
-                    onClick={() => setEditor({
-                      kind: 'prompt', original: 'Compact', name: 'Compact',
-                      content: compactPrompt || DEFAULT_COMPACT_PROMPT,
-                    })}
-                  >
-                    <IconPencil size={16} className="text-muted-foreground" />
-                  </Button>
-                }
-              />
+              {prompts.map((prompt) => (
+                <CardItem
+                  key={prompt.name}
+                  title={prompt.name}
+                  description={prompt.description}
+                  actions={
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      title={t('common:edit')}
+                      onClick={() => setEditor({
+                        kind: 'prompt', original: prompt.name, name: prompt.name,
+                        content: prompt.value || prompt.defaultText,
+                      })}
+                    >
+                      <IconPencil size={16} className="text-muted-foreground" />
+                    </Button>
+                  }
+                />
+              ))}
             </Card>
 
             <Card header={sectionHeader('settings:cowork.skills', 'skill')}>
@@ -351,14 +385,14 @@ function CoworkSettingsContent() {
         <DialogContent className="max-w-2xl">
           <DialogHeader>
             <DialogTitle>
-              {editor?.kind === 'prompt' ? t('settings:cowork.editCompactPrompt') : t(
+              {activePrompt?.title ?? t(
                 editor?.kind === 'skill'
                   ? 'settings:cowork.editSkill'
                   : 'settings:cowork.editMemory'
               )}
             </DialogTitle>
             <DialogDescription>
-              {editor?.kind === 'prompt' ? t('settings:cowork.compactBudgetHint') : t(
+              {activePrompt?.hint ?? t(
                 editor?.kind === 'skill'
                   ? 'settings:cowork.editSkillDesc'
                   : 'settings:cowork.editMemoryDesc'
@@ -391,8 +425,8 @@ function CoworkSettingsContent() {
             />
           </div>
           <DialogFooter>
-            {editor?.kind === 'prompt' && (
-              <Button variant="outline" onClick={() => setEditor({ ...editor, content: DEFAULT_COMPACT_PROMPT })}>
+            {activePrompt && editor && (
+              <Button variant="outline" onClick={() => setEditor({ ...editor, content: activePrompt.defaultText })}>
                 {t('settings:cowork.restoreDefault')}
               </Button>
             )}

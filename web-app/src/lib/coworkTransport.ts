@@ -20,6 +20,7 @@ import {
   buildCoworkSystemPrompt,
   type CoworkEnvironment,
 } from '@/lib/coworkPrompt'
+import { useCoworkConfig } from '@/hooks/useCoworkConfig'
 import { getCoworkEnvironment } from '@/lib/coworkEnv'
 import { useModelProvider } from '@/hooks/useModelProvider'
 
@@ -139,7 +140,10 @@ export class CoworkChatTransport extends CustomChatTransport {
    * named in the question itself (`withAttachedFiles`).
    */
   protected override buildSystemPrompt(): string {
+    const { coworkPrompt, subagentsPrompt } = useCoworkConfig.getState()
     return buildCoworkSystemPrompt({
+      coworkPrompt,
+      subagentsPrompt,
       workspacePath: this.config.workspacePath,
       readOnlyFolder: this.config.readOnlyFolder,
       planMode: this.config.planMode,

@@ -159,8 +159,29 @@ function workspaceBlock(opts: CoworkPromptOptions): string {
   return lines.join('\n')
 }
 
-export function buildCoworkSystemPrompt(opts: CoworkPromptOptions): string {
-  const blocks = [IDENTITY, GUIDELINES]
+export const DEFAULT_COWORK_PROMPT = [IDENTITY, GUIDELINES].join('\n\n')
+
+// Delegation guidance belongs to the parent. The tool list stays dynamic.
+export const DEFAULT_SUBAGENTS_PROMPT = [
+  '# Subagents',
+  '',
+  'The `task` tool runs a nested agent that does not see this conversation.',
+  'State everything it needs in `description`. Use one for work that is',
+  'self-contained and would otherwise flood your own context.',
+  'Strongly prefer a subagent for long or repetitive jobs -- a broad',
+  'research sweep, working through many files, generating and then',
+  'verifying a large output. Delegating keeps your own context focused on',
+  'the plan, and a backgrounded subagent works while you continue.',
+  'Once you hand a task to a subagent it is theirs -- do not do that same',
+  'work yourself; spend the time on other steps and use its answer when it',
+  'arrives.',
+].join('\n')
+
+export function buildCoworkSystemPrompt(opts: CoworkPromptOptions & {
+  coworkPrompt?: string
+  subagentsPrompt?: string
+}): string {
+  const blocks = [opts.coworkPrompt?.trim() || DEFAULT_COWORK_PROMPT]
   if (opts.environment) blocks.push(environmentBlock(opts.environment))
   blocks.push(workspaceBlock(opts))
   if (opts.memoryCatalog.length > 0) blocks.push(memoryBlock(opts.memoryCatalog))
@@ -168,18 +189,7 @@ export function buildCoworkSystemPrompt(opts: CoworkPromptOptions): string {
   if (opts.subagentNames.length > 0 && !opts.planMode) {
     blocks.push(
       [
-        '# Subagents',
-        '',
-        'The `task` tool runs a nested agent that does not see this conversation.',
-        'State everything it needs in `description`. Use one for work that is',
-        'self-contained and would otherwise flood your own context.',
-        'Strongly prefer a subagent for long or repetitive jobs -- a broad',
-        'research sweep, working through many files, generating and then',
-        'verifying a large output. Delegating keeps your own context focused on',
-        'the plan, and a backgrounded subagent works while you continue.',
-        'Once you hand a task to a subagent it is theirs -- do not do that same',
-        'work yourself; spend the time on other steps and use its answer when it',
-        'arrives.',
+        opts.subagentsPrompt?.trim() || DEFAULT_SUBAGENTS_PROMPT,
         `Available: ${opts.subagentNames.join(', ')}.`,
       ].join('\n')
     )

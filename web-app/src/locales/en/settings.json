@@ -216,6 +216,12 @@
   },
   "cowork": {
     "prompts": "Prompts",
+    "coworkPromptDesc": "Agent identity and working guidelines",
+    "editCoworkPrompt": "Edit Cowork prompt",
+    "coworkPromptHint": "Replaces the agent identity and guidelines in all Cowork sessions. Workspace and tool instructions are added automatically.",
+    "subagentsPromptDesc": "Guidelines for delegating tasks to subagents",
+    "editSubagentsPrompt": "Edit Subagents prompt",
+    "subagentsPromptHint": "Guides the main agent only. Jan adds the list of available subagents automatically. Each subagent keeps its own instructions.",
     "compactPromptDesc": "Conversation summarization instructions",
     "editCompactPrompt": "Edit Compact prompt",
     "compactBudgetHint": "Use {{summary_budget}} for the available summary token budget.",

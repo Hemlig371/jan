@@ -53,8 +53,8 @@ jobs:
         if: ${{ !cancelled() && steps.frontend.outcome == 'success' }}
         env:
           JAN_PERSONAL: 'true'
-      - name: Check manual Cowork Compact (Jan Personal)
-        run: yarn workspace @janhq/web-app exec vitest run src/lib/__tests__/coworkCompact.test.ts src/containers/__tests__/CoworkCompact.test.tsx
+      - name: Check Cowork prompts and manual Compact (Jan Personal)
+        run: yarn workspace @janhq/web-app exec vitest run src/lib/__tests__/coworkPrompt.test.ts src/lib/__tests__/coworkCompact.test.ts src/containers/__tests__/CoworkCompact.test.tsx
         if: ${{ !cancelled() && steps.frontend.outcome == 'success' }}
         env:
           JAN_PERSONAL: 'true'
