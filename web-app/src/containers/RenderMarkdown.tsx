@@ -27,6 +27,7 @@ import 'katex/dist/katex.min.css'
 import { MermaidError } from '@/components/MermaidError'
 import { CitationLink } from '@/components/CitationLink'
 import { WebCitationChip } from '@/components/WebCitationChip'
+import { ExternalAnchor } from '@/components/ExternalAnchor'
 import { MarkdownImage } from '@/components/MarkdownImage'
 import { MarkdownTable } from '@/components/MarkdownTable'
 import { externalHref, openExternalUrl } from '@/lib/externalLink'
@@ -123,6 +124,7 @@ function linkifyWebCitations(text: string): string {
 }
 
 interface MarkdownProps {
+  sourceUrls?: ReadonlySet<string>
   content: string
   className?: string
   components?: Components
@@ -307,6 +309,7 @@ const normalizeLatex = (input: string): string => {
 
 function RenderMarkdownComponent({
   content,
+  sourceUrls,
   className,
   isUser,
   components,
@@ -352,10 +355,13 @@ function RenderMarkdownComponent({
       }
       if (typeof href === 'string' && href.startsWith('#webcite-')) {
         const url = webCitationUrl(href)
-        return url ? (
+        if (!url) return <>{children}</>
+        // A retry can reuse the message id. Only this render's tool outputs
+        // establish provenance, even if the citation store still has a title.
+        return sourceUrls?.has(url) ? (
           <WebCitationChip messageId={messageId} url={url} />
         ) : (
-          <>{children}</>
+          <ExternalAnchor href={url} className={aClass}>{url}</ExternalAnchor>
         )
       }
       // Keep the HTTP(S)-only chat policy even if the hardener repairs a URL.
@@ -385,7 +391,7 @@ function RenderMarkdownComponent({
       return <>{children}</>
     }
     return { a: Anchor, table: MarkdownTable, ...(components ?? {}), img: MarkdownImage } as Components
-  }, [components, messageId])
+  }, [components, messageId, sourceUrls])
 
   // Interactive HTML artifacts: only when the user opted in and the stream is
   // complete (an incomplete fence must not be torn out mid-token). Splitting the
@@ -524,6 +530,8 @@ export const RenderMarkdown = memo(
   RenderMarkdownComponent,
   (prevProps, nextProps) =>
     prevProps.content === nextProps.content &&
+    prevProps.messageId === nextProps.messageId &&
+    prevProps.sourceUrls === nextProps.sourceUrls &&
     prevProps.isStreaming === nextProps.isStreaming &&
     prevProps.noRemoteImages === nextProps.noRemoteImages
 )

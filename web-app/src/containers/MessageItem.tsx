@@ -50,6 +50,7 @@ import { PromptProgress } from '@/components/PromptProgress'
 import { useServiceHub } from '@/hooks/useServiceHub'
 import { useToolApprovalRequests } from '@/hooks/useToolApprovalRequests'
 import { parseCitationsFromToolOutput } from '@/lib/citation-parser'
+import { parseWebFetchOutput } from '@/lib/toolPresentation'
 import type { RagCitation, WebCitation } from '@/components/Citations'
 import { useGroundingStore } from '@/stores/grounding-store'
 import { useWebCitationStore } from '@/stores/web-citation-store'
@@ -247,9 +248,10 @@ export const MessageItem = memo(
     // Aggregate RAG citations in part order and record each rag tool part's
     // base offset, so its card numbers/anchors continue the same global
     // sequence the inline superscript markers use.
-    const { ragCitations, citationOffsets, webCitations } = useMemo(() => {
+    const { ragCitations, citationOffsets, webCitations, sourceUrls } = useMemo(() => {
       const out: RagCitation[] = []
       const web: WebCitation[] = []
+      const sourceUrls = new Set<string>()
       const offsets = new Map<number, number>()
       if (message.role === 'assistant') {
         const parts = message.parts as any[]
@@ -260,16 +262,22 @@ export const MessageItem = memo(
           // A contributed tool's output is its extension's text: citations in
           // it would put favicons from any host in the footer and the chips.
           if (isExtensionToolName(part.type.slice('tool-'.length))) continue
+          if (part.type === 'tool-web_fetch') {
+            // Only the fetched page itself, never links in the page body.
+            const page = parseWebFetchOutput(part.output)
+            if (page?.url) sourceUrls.add(page.url)
+          }
           const parsed = parseCitationsFromToolOutput(part.output)
           if (parsed?.kind === 'rag') {
             offsets.set(i, out.length)
             out.push(...parsed.citations)
           } else if (parsed?.kind === 'web') {
             web.push(...parsed.citations)
+            for (const citation of parsed.citations) sourceUrls.add(citation.url)
           }
         }
       }
-      return { ragCitations: out, citationOffsets: offsets, webCitations: web }
+      return { ragCitations: out, citationOffsets: offsets, webCitations: web, sourceUrls }
     }, [message.parts, message.role])
 
     const serviceHub = useServiceHub()
@@ -445,6 +453,7 @@ export const MessageItem = memo(
                 }
                 isStreaming={isStreaming && isLastPart}
                 messageId={message.id}
+                sourceUrls={sourceUrls.size ? sourceUrls : undefined}
                 isAnimating={isAnimating}
                 noRemoteImages={extensionAuthored}
               />
@@ -612,6 +621,7 @@ export const MessageItem = memo(
       grounding,
       awaitingApproval,
       citationOffsets,
+      sourceUrls,
       extensionAuthored,
     ])
 
