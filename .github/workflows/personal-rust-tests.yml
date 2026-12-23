@@ -1,0 +1,44 @@
+name: Jan Personal - Rust Tests
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: Test platform
+        type: choice
+        required: true
+        default: windows-latest
+        options:
+          - windows-latest
+          - macos-latest
+
+permissions:
+  contents: read
+
+jobs:
+  rust-tests:
+    if: github.ref == 'refs/heads/personal'
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 120
+    env:
+      JAN_PERSONAL: 'true'
+      AUTO_UPDATER_DISABLED: 'true'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@v6.0.2
+      - uses: actions/setup-node@v4.4.0
+        with:
+          node-version: 20
+      - name: Install make
+        if: runner.os == 'Windows'
+        run: choco install --yes --no-progress make
+      - name: Configure Yarn
+        run: |
+          corepack enable
+          corepack prepare yarn@4.5.3 --activate
+          yarn config set -H enableImmutableInstalls false
+      - name: Desktop, plugins and utilities
+        run: make test-ci-rust
+      - name: Web search provider
+        run: cargo test --manifest-path src-tauri/plugins/tauri-plugin-websearch/Cargo.toml --no-default-features --lib
