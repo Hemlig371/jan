@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { collectCodeFileDiffs } from '@/lib/coworkDiffs'
+import { collectCodeFileDiffs, coworkAnswers } from '@/lib/coworkDiffs'
 import type { CoworkTurn, SubagentRun } from '@/hooks/useCoworkSessions'
 
 const edit = (
@@ -132,5 +132,35 @@ describe('collectCodeFileDiffs', () => {
         []
       )[0]
     ).toMatchObject({ additions: 1, deletions: 1 })
+  })
+})
+
+describe('coworkAnswers', () => {
+  it('scopes historical edits and child runs to the final row of each answer', () => {
+    const turns: CoworkTurn[] = [
+      { role: 'user', content: 'first' },
+      edit('a.ts', '+ old'),
+      { role: 'tool', name: 'task', content: '', callId: 'call-1' },
+      { role: 'system', content: 'child finished' },
+      { role: 'assistant', content: 'done' },
+      { role: 'user', content: 'second' },
+      edit('a.ts', '- old\n+ new'),
+      { role: 'user', content: 'third' },
+      { role: 'assistant', content: 'no edits' },
+    ]
+    const messages = ['user', 'assistant', 'system', 'assistant', 'user',
+      'assistant', 'user', 'assistant'].map((role, i) => ({ id: String(i), role }))
+    const runs: SubagentRun[] = [{
+      runId: 'call-1-code-review', name: 'code-review', startedAt: 0,
+      status: 'done', turns: [edit('b.ts', '+ child')],
+    }]
+    const answers = coworkAnswers(turns, messages, runs)
+    expect(answers.has('1')).toBe(false)
+    expect(answers.get('3')?.files.map((f) => f.path)).toEqual(['a.ts', 'b.ts'])
+    expect(answers.get('3')?.files[0].operations[0].diff).toBe('+ old')
+    expect(answers.get('5')?.question).toBe(5)
+    expect(answers.get('5')?.files).toEqual(collectCodeFileDiffs([turns[6]], []))
+    expect(answers.get('7')?.files).toEqual([])
+    expect(collectCodeFileDiffs(turns, runs)[0].operations).toHaveLength(2)
   })
 })

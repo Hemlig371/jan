@@ -14,10 +14,11 @@ import { Button } from '@/components/ui/button'
 import { IconTrash } from '@tabler/icons-react'
 
 interface DeleteMessageDialogProps {
+  description?: string
   onDelete: () => void
 }
 
-export function DeleteMessageDialog({ onDelete }: DeleteMessageDialogProps) {
+export function DeleteMessageDialog({ onDelete, description }: DeleteMessageDialogProps) {
   const { t } = useTranslation()
   const [isOpen, setIsOpen] = useState(false)
   const deleteButtonRef = useRef<HTMLButtonElement>(null)
@@ -66,8 +67,7 @@ export function DeleteMessageDialog({ onDelete }: DeleteMessageDialogProps) {
         <DialogHeader>
           <DialogTitle>{t('common:deleteMessage')}</DialogTitle>
           <DialogDescription>
-            Are you sure you want to delete this message? This action cannot be
-            undone.
+            {description ?? 'Are you sure you want to delete this message? This action cannot be undone.'}
           </DialogDescription>
           <DialogFooter className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
             <DialogClose asChild>

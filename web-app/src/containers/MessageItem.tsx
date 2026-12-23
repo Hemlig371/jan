@@ -69,6 +69,7 @@ export type MessageItemProps = {
   onRegenerate?: (messageId: string) => void
   onContinue?: (messageId: string) => void
   onEdit?: (messageId: string, newText: string) => void
+  deleteDescription?: string
   onDelete?: (messageId: string) => void
   /** Ask this question again, unchanged, dropping whatever it produced. Only
    * offered where re-running from partway up the transcript is meaningful --
@@ -110,6 +111,7 @@ export const MessageItem = memo(
     onRegenerate,
     onContinue,
     onEdit,
+    deleteDescription,
     onDelete,
     onRetry,
     versionInfo,
@@ -821,7 +823,7 @@ export const MessageItem = memo(
                 {onDelete &&
                   status !== CHAT_STATUS.STREAMING &&
                   status !== CHAT_STATUS.SUBMITTED && (
-                    <DeleteMessageDialog onDelete={handleDelete} />
+                    <DeleteMessageDialog onDelete={handleDelete} description={deleteDescription} />
                   )}
 
                 {threadId && (
@@ -895,7 +897,7 @@ export const MessageItem = memo(
                 )}
 
                 {onDelete && !isStreaming && (
-                  <DeleteMessageDialog onDelete={handleDelete} />
+                  <DeleteMessageDialog onDelete={handleDelete} description={deleteDescription} />
                 )}
 
                 {selectedModel &&

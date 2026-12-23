@@ -1,5 +1,6 @@
 import type { UIMessage } from 'ai'
 import { create } from 'zustand'
+import { subagentsForTurns } from '@/lib/coworkDiffs'
 import { todosFromTurns } from '@/lib/coworkTodo'
 import { isPingOnly } from '@/lib/coworkPing'
 import type {
@@ -122,11 +123,9 @@ type CoworkSessionsState = {
    * be taken again. Both lists are rewound together or the transcript and the
    * history the model sees would disagree. */
   rewindToLastUser: (id: string) => void
-  /** Drop the question at `turnIndex` and everything after it -- the backing
-   * operation for editing, retrying or deleting a message partway up the
-   * transcript. A no-op unless that turn is a question: the answers to a
-   * question cannot outlive it, so there is nowhere else to cut. */
-  dropFromTurn: (id: string, turnIndex: number) => void
+  /** Cut at a question, optionally keeping it for Retry. Returns false if
+   * the question cannot be located in both histories. */
+  dropFromTurn: (id: string, turnIndex: number, keepQuestion?: boolean) => boolean
   clearSession: (id: string) => void
 }
 
@@ -311,12 +310,14 @@ export const useCoworkSessions = create<CoworkSessionsState>()((set, get) => ({
           const lastTurn = lastQuestionIndex(x.turns)
           const lastMessage = lastQuestionIndex(x.messages)
           if (lastTurn < 0 || lastMessage < 0) return x
+          const turns = x.turns.slice(0, lastTurn + 1)
           return {
             ...x,
             // The question survives; the run it produced does not.
-            turns: x.turns.slice(0, lastTurn + 1),
+            turns,
+            subagents: subagentsForTurns(turns, x.subagents ?? []),
             messages: x.messages.slice(0, lastMessage + 1),
-            todos: todosFromTurns(x.turns.slice(0, lastTurn + 1)) ?? {
+            todos: todosFromTurns(turns) ?? {
               phases: [],
             },
             updated: now(),
@@ -324,35 +325,41 @@ export const useCoworkSessions = create<CoworkSessionsState>()((set, get) => ({
         }),
       })),
 
-    dropFromTurn: (id, turnIndex) =>
+    dropFromTurn: (id, turnIndex, keepQuestion = false) => {
+      const session = get().sessions.find((x) => x.id === id)
+      if (!session || session.unavailable || session.turns[turnIndex]?.role !== 'user') {
+        return false
+      }
+      // Compaction keeps the transcript but replaces a prefix of the model
+      // history with a summary. Only questions in its exact tail are editable.
+      const questions = session.turns.filter(isQuestion)
+      const offset = session.messages[0]?.id.startsWith('compact-summary-')
+        ? questions.length - session.messages.filter(isQuestion).length
+        : 0
+      const ordinal = questions.indexOf(session.turns[turnIndex]) - offset
+      const cut = questionIndex(session.messages, ordinal)
+      if (cut < 0 || offset < 0) return false
+
+      const keep = keepQuestion ? 1 : 0
+      const turns = session.turns.slice(0, turnIndex + keep)
+      const messages = session.messages.slice(0, cut + keep)
       set((s) => ({
-        sessions: s.sessions.map((x) => {
-          if (x.id !== id) return x
-          if (x.turns[turnIndex]?.role !== 'user') return x
-          // The wire history holds messages the transcript has no row for
-          // (and vice versa), so the cut is made at the same *question*,
-          // counted, rather than at the same index.
-          const ordinal = x.turns
-            .slice(0, turnIndex)
-            .filter((t) => t.role === 'user').length
-          const cut = questionIndex(x.messages, ordinal)
-          // Out of step (a session saved before the two were kept aligned):
-          // truncating the transcript alone would leave the model answering
-          // questions the user can no longer see.
-          if (cut < 0) return x
-          return {
-            ...x,
-            turns: x.turns.slice(0, turnIndex),
-            messages: x.messages.slice(0, cut),
-            todos: todosFromTurns(x.turns.slice(0, turnIndex)) ?? { phases: [] },
-            // Emptying a used session is the same end state as /clear: keep it
-            // listed, reachable and persisted. (A valid cut means the session
-            // had a turn, so it is never a blank placeholder.)
-            ...(turnIndex === 0 ? { cleared: true as const } : {}),
-            updated: now(),
-          }
-        }),
-      })),
+        sessions: s.sessions.map((x) =>
+          x.id !== id
+            ? x
+            : {
+                ...x,
+                turns,
+                messages,
+                subagents: subagentsForTurns(turns, x.subagents ?? []),
+                todos: todosFromTurns(turns) ?? { phases: [] },
+                ...(turns.length === 0 ? { cleared: true as const } : {}),
+                updated: now(),
+              }
+        ),
+      }))
+      return true
+    },
 
     clearSession: (id) =>
       set((s) => ({

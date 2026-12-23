@@ -48,3 +48,8 @@ jobs:
         if: ${{ !cancelled() && steps.frontend.outcome == 'success' }}
         env:
           JAN_PERSONAL: 'true'
+      - name: Check Cowork history and per-answer changes (Jan Personal)
+        run: yarn workspace @janhq/web-app exec vitest run src/hooks/__tests__/useCoworkSessions.test.ts src/lib/__tests__/coworkDiffs.test.ts
+        if: ${{ !cancelled() && steps.frontend.outcome == 'success' }}
+        env:
+          JAN_PERSONAL: 'true'

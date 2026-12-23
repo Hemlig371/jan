@@ -76,3 +76,37 @@ export function collectCodeFileDiffs(
 
   return [...files.values()]
 }
+
+// runDispatchPlan keys each child by its parent tool call and child name.
+export function subagentsForTurns(turns: CoworkTurn[], runs: SubagentRun[]) {
+  const calls = new Set(turns.filter((t) => t.role === 'tool').map((t) => t.callId))
+  return runs.filter((run) => {
+    const suffix = `-${run.name}`
+    return run.runId.endsWith(suffix) && calls.has(run.runId.slice(0, -suffix.length))
+  })
+}
+
+// System notices can split one answer into several rendered messages.
+// Only the final assistant row owns the changes for the whole question.
+export function coworkAnswers(
+  turns: CoworkTurn[],
+  messages: { id: string; role: string }[],
+  runs: SubagentRun[]
+) {
+  const questions = turns.flatMap((t, i) => (t.role === 'user' ? [i] : []))
+  const answers = new Map<string, { question: number; files: CoworkFileDiff[] }>()
+  let ordinal = -1
+  for (const [i, message] of messages.entries()) {
+    if (message.role === 'user') ordinal++
+    if (message.role !== 'assistant' || ordinal < 0) continue
+    if (messages[i + 1] && messages[i + 1].role !== 'user') continue
+    const question = questions[ordinal]
+    if (question === undefined) continue
+    const rows = turns.slice(question + 1, questions[ordinal + 1])
+    answers.set(message.id, {
+      question,
+      files: collectCodeFileDiffs(rows, subagentsForTurns(rows, runs)),
+    })
+  }
+  return answers
+}

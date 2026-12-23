@@ -1,3 +1,8 @@
+import {
+  coworkSessionToThreadMessages,
+  transcriptFromThreadMessages,
+} from '@/lib/coworkThreadMessages'
+import type { UIMessage } from 'ai'
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 
 vi.mock('@/lib/backendStorage', () => ({
@@ -24,6 +29,69 @@ const sub = (runId: string, name: string): SubagentRun => ({
 
 describe('useCoworkSessions', () => {
   beforeEach(reset)
+
+  it('deletes a complete answer and later questions, keeping its question for Retry', () => {
+    const store = useCoworkSessions.getState()
+    const id = store.createSession()
+    const turns: CoworkTurn[] = [
+      { role: 'user', content: 'first' },
+      { role: 'tool', content: '', name: 'task', callId: 'a' },
+      { role: 'user', content: 'second' },
+      { role: 'tool', content: '', name: 'task', callId: 'b' },
+      { role: 'system', content: 'child finished' },
+      { role: 'assistant', content: 'done' },
+      { role: 'user', content: 'third' },
+      { role: 'assistant', content: 'last' },
+    ]
+    const messages: UIMessage[] = [
+      { id: 'q1', role: 'user', parts: [] },
+      { id: 'a1', role: 'assistant', parts: [] },
+      { id: 'ping', role: 'user', parts: [{ type: 'text', text: '<SYSTEM>done' }] },
+      { id: 'q2', role: 'user', parts: [{ type: 'text', text: 'second' }] },
+      { id: 'a2', role: 'assistant', parts: [] },
+      { id: 'q3', role: 'user', parts: [] },
+      { id: 'a3', role: 'assistant', parts: [] },
+    ]
+    store.commitTurns(id, turns, messages, [
+      sub('a-one', 'one'), sub('b-two', 'two'),
+    ])
+    const session = () => useCoworkSessions.getState().sessions[0]
+    expect(store.dropFromTurn(id, 6, true)).toBe(true)
+    expect(session().messages).toEqual(messages.slice(0, 6))
+    expect(store.dropFromTurn(id, 2, true)).toBe(true)
+    expect(session().turns).toEqual(turns.slice(0, 3))
+    expect(session().messages).toEqual(messages.slice(0, 4))
+    expect(session().subagents).toEqual([sub('a-one', 'one')])
+    const records = coworkSessionToThreadMessages(session(), { carrier: true })
+    const restored = transcriptFromThreadMessages(JSON.parse(JSON.stringify(records)))
+    expect(restored?.turns).toEqual(session().turns)
+    expect(restored?.messages).toEqual(session().messages)
+    // Retry removes the retained question before submitting it once.
+    expect(store.dropFromTurn(id, 2)).toBe(true)
+    expect(session().messages).toEqual(messages.slice(0, 3))
+    expect(store.dropFromTurn(id, 0, true)).toBe(true)
+    expect(session().turns).toEqual(turns.slice(0, 1))
+    expect(session().subagents).toEqual([])
+    expect(session().cleared).not.toBe(true)
+  })
+
+  it('aligns the compacted tail and refuses to cut inside its summary', () => {
+    const store = useCoworkSessions.getState()
+    const id = store.createSession()
+    store.commitTurns(id, [
+      { role: 'user', content: 'old' }, { role: 'assistant', content: 'old answer' },
+      { role: 'user', content: 'new' }, { role: 'assistant', content: 'new answer' },
+    ], [
+      { id: 'compact-summary-1', role: 'system', parts: [] },
+      { id: 'q', role: 'user', parts: [] },
+      { id: 'a', role: 'assistant', parts: [] },
+    ], [])
+    expect(store.dropFromTurn(id, 0, true)).toBe(false)
+    expect(store.dropFromTurn(id, 2, true)).toBe(true)
+    const session = useCoworkSessions.getState().sessions[0]
+    expect(session.turns).toHaveLength(3)
+    expect(session.messages.map((m) => m.id)).toEqual(['compact-summary-1', 'q'])
+  })
 
   it('starts a session with an empty message list', () => {
     const id = useCoworkSessions.getState().createSession()

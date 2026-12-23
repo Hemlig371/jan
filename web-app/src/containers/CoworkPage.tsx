@@ -92,7 +92,7 @@ import { CoworkTodoChip } from '@/containers/CoworkTodoChip'
 import { CoworkTasksChip } from '@/containers/CoworkTasksChip'
 import { CoworkModelChip } from '@/containers/CoworkModelChip'
 import { ModelSettingSheet } from '@/containers/ModelSetting'
-import { collectCodeFileDiffs } from '@/lib/coworkDiffs'
+import { collectCodeFileDiffs, coworkAnswers } from '@/lib/coworkDiffs'
 import { CoworkSandboxChip } from '@/containers/CoworkSandboxChip'
 import { CoworkBudgetNotice } from '@/containers/CoworkBudgetNotice'
 import { CoworkRunNotice } from '@/containers/CoworkRunNotice'
@@ -255,7 +255,7 @@ export function CoworkPage() {
   const [overviewRequested, setOverviewRequested] = useState(false)
   const [rail, setRail] = useState<
     | { kind: 'preview'; path: string }
-    | { kind: 'diff' }
+    | { kind: 'diff'; answerId?: string }
     | { kind: 'files' }
     | { kind: 'todos' }
     | { kind: 'tasks' }
@@ -424,6 +424,11 @@ export function CoworkPage() {
     () => monitors.filter((m) => m.status === 'running').length,
     [monitors]
   )
+  const answers = useMemo(
+    () => coworkAnswers(session?.turns ?? [], committedMessages, session?.subagents ?? []),
+    [session?.turns, committedMessages, session?.subagents]
+  )
+  const diffAnswer = rail?.kind === 'diff' ? rail.answerId : undefined
   const fileDiffs = useMemo(
     () => collectCodeFileDiffs(displayedTurns, subagents),
     [displayedTurns, subagents]
@@ -1460,6 +1465,7 @@ export function CoworkPage() {
    */
   const handleRegenerate = useCallback(() => {
     if (running || !session?.id) return
+    setRail((r) => (r?.kind === 'diff' && r.answerId ? null : r))
     useCoworkSessions.getState().rewindToLastUser(session.id)
     void runRequestRef.current(null)
   }, [running, session?.id])
@@ -1511,6 +1517,19 @@ export function CoworkPage() {
     [uiMessages, displayedTurns]
   )
 
+  const truncateHistory = useCallback(
+    (index: number, keepQuestion = false) => {
+      if (!session?.id || index < 0 || useCoworkRun.getState().runId[session.id]) return false
+      if (!useCoworkSessions.getState().dropFromTurn(session.id, index, keepQuestion)) {
+        toast.error('This question is no longer available in the model history.')
+        return false
+      }
+      setRail((r) => (r?.kind === 'diff' && r.answerId ? null : r))
+      return true
+    },
+    [session?.id]
+  )
+
   /**
    * Edit a question and ask it again.
    *
@@ -1534,10 +1553,10 @@ export function CoworkPage() {
       // The attachments stay with the question: a re-ask without them would
       // silently ask something else.
       const { media, files } = displayedTurns[index]
-      useCoworkSessions.getState().dropFromTurn(session.id, index)
+      if (!truncateHistory(index)) return
       void runRequestRef.current(text, { media, files })
     },
-    [running, session?.id, questionTurnIndex, displayedTurns]
+    [running, session?.id, questionTurnIndex, displayedTurns, truncateHistory]
   )
 
   /** Ask a question again unchanged, from a point partway up the transcript. */
@@ -1548,16 +1567,13 @@ export function CoworkPage() {
     [handleEditQuestion]
   )
 
-  const handleDeleteQuestion = useCallback(
+  const handleDeleteMessage = useCallback(
     (messageId: string) => {
-      if (running || !session?.id) return
-      const index = questionTurnIndex(messageId)
-      if (index < 0) return
-      useCoworkSessions.getState().dropFromTurn(session.id, index)
+      const answer = answers.get(messageId)
+      truncateHistory(answer?.question ?? questionTurnIndex(messageId), !!answer)
     },
-    [running, session?.id, questionTurnIndex]
+    [answers, questionTurnIndex, truncateHistory]
   )
-
 
   const handleStop = useCallback(() => {
     // Aborting the JS run only discards the pending tool result; a running or
@@ -1703,10 +1719,8 @@ export function CoworkPage() {
                         // persistence refuses its writes, so any change would
                         // look saved and vanish on restart.
                         onRegenerate={sessionUnavailable ? undefined : handleRegenerate}
-                        // Questions only. Editing the agent's own answer would
-                        // put words in its mouth that its tool calls do not
-                        // support, and deleting one alone would strand the
-                        // results of the calls it made.
+                        // Only questions can be edited. Deleting an answer
+                        // removes the entire tool chain back to its question.
                         onEdit={
                           message.role === 'user' && !sessionUnavailable
                             ? handleEditQuestion
@@ -1722,10 +1736,12 @@ export function CoworkPage() {
                         // an answer, so it gets no timestamp or actions row.
                         hideActions={uiMessages[i + 1]?.role === 'system'}
                         onDelete={
-                          message.role === 'user' && !sessionUnavailable
-                            ? handleDeleteQuestion
+                          !sessionUnavailable && !running &&
+                          (message.role === 'user' || answers.has(message.id))
+                            ? handleDeleteMessage
                             : undefined
                         }
+                        deleteDescription="Delete this message and everything after it? Changes to files will remain. This action cannot be undone."
                         reasoningContainerRef={reasoningContainerRef}
                         isReasoningAtBottom={isReasoningAtBottom}
                         onReasoningScroll={handleReasoningScroll}
@@ -1745,6 +1761,17 @@ export function CoworkPage() {
                             : null
                         }
                       />
+                      {i < liveStartIdx && answers.has(message.id) && (
+                        <CoworkChangesChip
+                          files={answers.get(message.id)!.files}
+                          open={diffAnswer === message.id}
+                          onToggle={() =>
+                            setRail(diffAnswer === message.id
+                              ? null
+                              : { kind: 'diff', answerId: message.id })
+                          }
+                        />
+                      )}
                       {/* Derived from the message's own write parts, so nothing
                         shared with the chat surface needs to know artifacts
                         exist. Held back for the whole live tail: a card mid-run
@@ -1947,10 +1974,10 @@ export function CoworkPage() {
                       />
                       <CoworkChangesChip
                         files={fileDiffs}
-                        open={rail?.kind === 'diff'}
+                        open={rail?.kind === 'diff' && !diffAnswer}
                         onToggle={() =>
                           setRail((r) =>
-                            r?.kind === 'diff' ? null : { kind: 'diff' }
+                            r?.kind === 'diff' && !r.answerId ? null : { kind: 'diff' }
                           )
                         }
                       />
@@ -2001,7 +2028,11 @@ export function CoworkPage() {
           />
         )}
         {rail?.kind === 'diff' && (
-          <CoworkDiffPanel files={fileDiffs} onClose={() => setRail(null)} />
+          <CoworkDiffPanel
+            key={diffAnswer ?? 'session'}
+            files={diffAnswer ? answers.get(diffAnswer)?.files ?? [] : fileDiffs}
+            onClose={() => setRail(null)}
+          />
         )}
         {rail?.kind === 'files' && (
           <CoworkFilesPanel
