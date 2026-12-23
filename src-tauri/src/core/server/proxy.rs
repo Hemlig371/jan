@@ -19,7 +19,9 @@ use std::sync::Arc;
 use tauri_plugin_llamacpp::state::LlamacppState;
 use tokio::sync::Mutex;
 
-use crate::core::server::converters::{converter_for, SseAccumulator, StreamState, UpstreamConverter};
+use crate::core::server::converters::{
+    converter_for, take_complete_lines, SseAccumulator, StreamState, UpstreamConverter,
+};
 use crate::core::{
     mcp::models::McpSettings,
     state::{ProviderConfig, ServerHandle, SharedMcpServers},
@@ -2701,8 +2703,7 @@ async fn forward_converted_stream<S>(
     'outer: while let Some(chunk_result) = stream.next().await {
         match chunk_result {
             Ok(chunk) => {
-                let text = String::from_utf8_lossy(&chunk);
-                for event in acc.push(&text) {
+                for event in acc.push_bytes(&chunk) {
                     for payload in converter.convert_stream_event(&event, &mut state) {
                         let framed = Bytes::from(format!("data: {payload}\n\n"));
                         if sender.send_data(framed).await.is_err() {
@@ -2762,10 +2763,23 @@ async fn transform_and_forward_stream<S>(
     let mut tool_blocks: HashMap<usize, usize> = HashMap::new(); // OAI tool index -> Anthropic block index
     let mut next_block_index: usize = 0;
 
-    while let Some(chunk_result) = stream.next().await {
+    let mut pending: Vec<u8> = Vec::new();
+    let mut upstream_ended = false;
+    while !upstream_ended {
+        let chunk_result = match stream.next().await {
+            Some(chunk_result) => chunk_result,
+            // Still read a last line the upstream closed without a newline.
+            None if !pending.is_empty() => {
+                upstream_ended = true;
+                Ok(Bytes::from_static(b"\n"))
+            }
+            None => break,
+        };
         match chunk_result {
             Ok(chunk) => {
-                let chunk_str = String::from_utf8_lossy(&chunk);
+                let Some(chunk_str) = take_complete_lines(&mut pending, &chunk) else {
+                    continue;
+                };
 
                 for line in chunk_str.lines() {
                     if !line.starts_with("data:") {
