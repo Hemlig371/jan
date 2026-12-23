@@ -1194,6 +1194,13 @@ mod server_tests {
     }
 
     #[test]
+    fn strip_billing_header_preserves_multibyte_text_at_prefix_boundary() {
+        let text = "Привет, расскажи о себе";
+        assert!(!text.is_char_boundary("x-anthropic-billing-header:".len()));
+        assert_eq!(proxy::strip_anthropic_billing_header(text), text);
+    }
+
+    #[test]
     fn strip_billing_header_leaves_regular_content() {
         assert_eq!(proxy::strip_anthropic_billing_header(PROMPT), PROMPT);
         // A header-like word that isn't the billing prefix is untouched.
