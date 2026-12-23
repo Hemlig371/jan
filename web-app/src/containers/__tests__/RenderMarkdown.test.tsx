@@ -7,6 +7,7 @@ import {
 } from '@testing-library/react'
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { RenderMarkdown } from '../RenderMarkdown'
+import { useWebCitationStore } from '@/stores/web-citation-store'
 import { useInterfaceSettings } from '@/hooks/useInterfaceSettings'
 import { openExternalUrl } from '@/lib/externalLink'
 
@@ -643,7 +644,21 @@ describe('RenderMarkdown', () => {
   })
 
   describe('web citation markers', () => {
-    it('renders a [[cite:URL]] marker as a local icon link to the source', () => {
+    it('updates the chip on retry even when the message id and text do not change', () => {
+      const url = 'https://example.com/ref'
+      const { setForMessage } = useWebCitationStore.getState()
+      const { container } = render(
+        <RenderMarkdown content="[[cite:https://example.com/ref]]" messageId="retry" />
+      )
+      expect(container.querySelector('a')).toHaveTextContent(url)
+      act(() => setForMessage('retry', [{ url }]))
+      expect(container.querySelector('a svg, a img')).toBeTruthy()
+      act(() => setForMessage('retry', []))
+      expect(container.querySelector('a')).toHaveTextContent(url)
+      expect(container.querySelector('a svg, a img')).toBeNull()
+    })
+
+    it('renders an unconfirmed [[cite:URL]] marker as a normal link', () => {
       const { container } = render(
         <RenderMarkdown
           content={'Paris is the capital of France.[[cite:https://en.wikipedia.org/wiki/Paris]]'}

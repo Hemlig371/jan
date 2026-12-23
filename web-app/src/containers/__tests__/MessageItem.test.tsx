@@ -143,6 +143,7 @@ vi.mock('@/hooks/useToolApprovalRequests', () => ({
 
 // Import after mocks
 import { MessageItem } from '../MessageItem'
+import { useWebCitationStore } from '@/stores/web-citation-store'
 import { useMessageErrors } from '@/stores/message-errors'
 
 const makeMsg = (overrides: any = {}) => ({
@@ -172,6 +173,29 @@ describe('MessageItem', () => {
       />
     )
     expect(screen.getByTestId('render-markdown')).toHaveTextContent('Hello assistant')
+  })
+
+  it('indexes search, fetch and MCP results and clears them on a retry without tools', () => {
+    const tool = (name: string, output: unknown) => ({
+      type: 'tool-' + name, toolCallId: name, state: 'output-available', input: {}, output,
+    })
+    const answer = { type: 'text', text: 'answer' }
+    const parts = [
+      tool('web_search', { results: [{ url: 'https://example.com/search' }] }),
+      tool('web_fetch', 'Title: Page\nURL: https://example.com/page\n\nhttps://example.com/body'),
+      tool('lookup', JSON.stringify({ sources: [{ url: 'https://example.com/mcp' }] })),
+      answer,
+    ]
+    const item = (parts: unknown[]) => (
+      <MessageItem message={makeMsg({ id: 'retry', parts }) as any} isFirstMessage isLastMessage status="ready" />
+    )
+    const { rerender } = render(item(parts))
+    const sources = () => useWebCitationStore.getState().byMessageId.retry
+    expect(Object.keys(sources()).sort()).toEqual([
+      'https://example.com/mcp', 'https://example.com/page', 'https://example.com/search',
+    ])
+    rerender(item([answer]))
+    expect(sources()).toBeUndefined()
   })
 
   it('renders user message in a bubble (no markdown renderer)', () => {
