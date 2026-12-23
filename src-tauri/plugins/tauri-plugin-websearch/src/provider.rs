@@ -42,6 +42,14 @@ const YOU_COM_USER_AGENT: &str = concat!(
     env!("CARGO_PKG_VERSION"),
     " (https://github.com/janhq/jan)"
 );
+// Sent on direct fetches (web_fetch for providers without a fetch API, and
+// fallbacks). Some sites, e.g. Wikipedia, answer requests without a
+// User-Agent with HTTP 403. Names Jan rather than imitating a browser.
+const DIRECT_FETCH_USER_AGENT: &str = concat!(
+    "jan-websearch/",
+    env!("CARGO_PKG_VERSION"),
+    " (https://github.com/janhq/jan)"
+);
 const YOU_COM_CLIENT_INFO: &str = concat!(
     "plugin; client=jan-websearch/",
     env!("CARGO_PKG_VERSION"),
@@ -1196,8 +1204,7 @@ async fn fetch_url_direct(url: &str, provider: &str) -> Result<FetchedPage, Stri
         let client = builder
             .build()
             .map_err(|e| format!("failed to build HTTP client for {provider}: {e}"))?;
-        let resp = client
-            .get(current.clone())
+        let resp = direct_fetch_request(&client, current.clone())
             .send()
             .await
             .map_err(|e| format!("{provider} fetch request failed: {e}"))?;
@@ -1236,6 +1243,13 @@ async fn fetch_url_direct(url: &str, provider: &str) -> Result<FetchedPage, Stri
         content,
         truncated,
     })
+}
+
+/// One hop of a direct fetch. reqwest sends no User-Agent by default.
+fn direct_fetch_request(client: &reqwest::Client, url: reqwest::Url) -> reqwest::RequestBuilder {
+    client
+        .get(url)
+        .header(reqwest::header::USER_AGENT, DIRECT_FETCH_USER_AGENT)
 }
 
 fn extract_html_title(html: &str) -> Option<String> {
