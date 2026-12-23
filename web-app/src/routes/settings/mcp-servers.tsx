@@ -554,14 +554,9 @@ function MCPServersDesktop() {
                 header={
                   <div className="flex flex-col mb-4">
                     <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <h1 className="text-foreground font-medium text-base font-studio">
-                          {t('mcp-servers:title')}
-                        </h1>
-                        <div className="text-xs bg-secondary border text-muted-foreground rounded-full py-0.5 px-2">
-                          <span>{t('mcp-servers:experimental')}</span>
-                        </div>
-                      </div>
+                      <h1 className="text-foreground font-medium text-base font-studio">
+                        {t('mcp-servers:title')}
+                      </h1>
 
                       <div className="flex items-center gap-0.5">
                         <Button
