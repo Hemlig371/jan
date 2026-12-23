@@ -197,6 +197,32 @@ pub fn find_process_using_port(port: u16) -> Option<ProcessUsingPort> {
     }
 }
 
+/// User-facing message for a Local API Server port-in-use failure. Names the
+/// occupant (process + PID) when the lookup resolved one, and falls back to
+/// the generic remedy otherwise. Pure formatting, so it is unit-testable
+/// without any platform tooling (lsof / netstat) being present.
+pub fn port_in_use_message(
+    addr: std::net::SocketAddr,
+    occupant: Option<&ProcessUsingPort>,
+) -> String {
+    match occupant {
+        Some(o) => format!(
+            "Port {p} ({addr}) is already in use by {name} (PID {pid}). \
+             Close that process and try again, or pick a different port in \
+             Settings > Local API Server.",
+            p = addr.port(),
+            name = o.name,
+            pid = o.pid
+        ),
+        None => format!(
+            "Port {p} ({addr}) is already in use. A previous Jan process may still be \
+             running or another application may be using the port. Close the leftover \
+             process and try again, or pick a different port in Settings > Local API Server.",
+            p = addr.port()
+        ),
+    }
+}
+
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 fn find_process_using_port_unix(port: u16) -> Option<ProcessUsingPort> {
     use std::process::Command;
@@ -234,6 +260,29 @@ fn find_process_using_port_unix(port: u16) -> Option<ProcessUsingPort> {
     None
 }
 
+/// Extract the PID from a `netstat -ano` line when the line is a LISTENING
+/// entry whose **local** port is exactly `port`.
+///
+/// The port is compared as a parsed number, never as a substring: matching on
+/// `":1337"` would also claim a listener on `13370` and name the wrong
+/// process. Pure string handling (no platform calls), so it is unit-testable
+/// on every OS.
+pub fn netstat_line_pid(line: &str, port: u16) -> Option<u32> {
+    // netstat -ano columns: Proto, Local Address, Foreign Address, State, PID
+    let parts: Vec<&str> = line.split_whitespace().collect();
+    if parts.len() < 5 {
+        return None; // UDP and header rows carry no state/PID pair
+    }
+    if !parts[3].eq_ignore_ascii_case("LISTENING") {
+        return None;
+    }
+    let local_port = parts[1].rsplit_once(':')?.1.parse::<u16>().ok()?;
+    if local_port != port {
+        return None;
+    }
+    parts[4].parse::<u32>().ok()
+}
+
 #[cfg(target_os = "windows")]
 fn find_process_using_port_windows(port: u16) -> Option<ProcessUsingPort> {
     use std::process::Command;
@@ -252,31 +301,26 @@ fn find_process_using_port_windows(port: u16) -> Option<ProcessUsingPort> {
     let output_str = String::from_utf8_lossy(&output.stdout);
 
     for line in output_str.lines() {
-        if line.contains(&format!(":{}", port)) && line.contains("LISTENING") {
-            let parts: Vec<&str> = line.split_whitespace().collect();
-            if let Some(pid_str) = parts.last() {
-                if let Ok(pid) = pid_str.parse::<u32>() {
-                    let mut tasklist_cmd = Command::new(crate::windows_system_tool("tasklist.exe"));
-                    tasklist_cmd.args(&["/FI", &format!("PID eq {}", pid), "/FO", "CSV", "/NH"]);
+        if let Some(pid) = netstat_line_pid(line, port) {
+            let mut tasklist_cmd = Command::new(crate::windows_system_tool("tasklist.exe"));
+            tasklist_cmd.args(&["/FI", &format!("PID eq {}", pid), "/FO", "CSV", "/NH"]);
 
-                    #[cfg(windows)]
-                    tasklist_cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
+            #[cfg(windows)]
+            tasklist_cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
 
-                    let name_output = tasklist_cmd.output().ok()?;
+            let name_output = tasklist_cmd.output().ok()?;
 
-                    let name_str = String::from_utf8_lossy(&name_output.stdout);
-                    let name = name_str
-                        .split(',')
-                        .next()
-                        .unwrap_or("Unknown")
-                        .trim_matches('"')
-                        .to_string();
+            let name_str = String::from_utf8_lossy(&name_output.stdout);
+            let name = name_str
+                .split(',')
+                .next()
+                .unwrap_or("Unknown")
+                .trim_matches('"')
+                .to_string();
 
-                    let cmd = get_process_command_line(pid).unwrap_or_else(|| vec![name.clone()]);
+            let cmd = get_process_command_line(pid).unwrap_or_else(|| vec![name.clone()]);
 
-                    return Some(ProcessUsingPort { pid, name, cmd });
-                }
-            }
+            return Some(ProcessUsingPort { pid, name, cmd });
         }
     }
 
@@ -454,7 +498,7 @@ pub fn is_orphaned_mcp_process(process_info: &ProcessUsingPort) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::wait_for_port_free;
+    use super::{netstat_line_pid, port_in_use_message, wait_for_port_free, ProcessUsingPort};
     use std::time::Duration;
 
     #[tokio::test]
