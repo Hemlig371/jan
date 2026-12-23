@@ -687,10 +687,7 @@ function ThreadDetail() {
   )
   const { t } = useTranslation()
 
-  // llama-server's overflow string is raw English; localize it, interpolating
-  // the parsed request/context token counts when available. Any other wording
-  // is a provider's own error (Anthropic, OpenAI), which already says what to
-  // cut, so it is shown as is rather than hidden behind the generic text.
+  // Localize known request/window pairs. Keep unknown provider wording intact.
   const contextBannerMessage = useMemo(() => {
     const raw = contextLimitError?.message
     if (!raw) return undefined
@@ -2713,6 +2710,7 @@ function ThreadDetail() {
                             ' text-muted-foreground table-cell align-middle'
                           }
                           style={{ wordWrap: 'break-word' }}
+                          title={oomError || backendError ? undefined : contextLimitError?.message}
                         >
                           {oomError ?? backendError ?? contextBannerMessage}
                         </span>

@@ -36,7 +36,7 @@ export interface ContextOverflowInfo {
   contextTokens: number
 }
 
-// Pulls the two token counts out of llama-server's overflow messages so the
+// Pulls explicit request/window pairs out of overflow messages so the
 // banner/popup can show the request that actually overflowed (the popup's
 // own usage reflects the last *successful* turn, not this failed one):
 //   "request (N tokens) exceeds the available context size (M tokens)…"
@@ -44,11 +44,14 @@ export interface ContextOverflowInfo {
 export function parseContextOverflow(
   message: string
 ): ContextOverflowInfo | null {
-  const m = message.match(/\((\d+)\s+tokens?\)[^(]*?\((\d+)\s+tokens?\)/i)
+  const m =
+    message.match(/\((\d+)\s+tokens?\)[^(]*?\((\d+)\s+tokens?\)/i) ??
+    message.match(/prompt is too long:\s*(\d+)\s+tokens?\s*>\s*(\d+)\s+maximum\b/i) ??
+    message.match(/prompt is too long:\s*(\d+),\s*model maximum context length:\s*(\d+)\b(?![.,]\d)/i)
   if (!m) return null
   const requestTokens = parseInt(m[1], 10)
   const contextTokens = parseInt(m[2], 10)
-  if (!Number.isFinite(requestTokens) || !Number.isFinite(contextTokens))
+  if (!Number.isSafeInteger(requestTokens) || !Number.isSafeInteger(contextTokens) || contextTokens <= 0)
     return null
   return { requestTokens, contextTokens }
 }
