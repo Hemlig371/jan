@@ -33,8 +33,8 @@ vi.mock('@/hooks/useModelProvider', () => ({
 
 // Stub heavy children: RenderMarkdown
 vi.mock('../RenderMarkdown', () => ({
-  RenderMarkdown: ({ content }: any) => (
-    <div data-testid="render-markdown">{content}</div>
+  RenderMarkdown: ({ content, sourceUrls }: any) => (
+    <div data-testid="render-markdown" data-sources={Array.from(sourceUrls ?? []).join(',')}>{content}</div>
   ),
 }))
 
@@ -172,6 +172,25 @@ describe('MessageItem', () => {
       />
     )
     expect(screen.getByTestId('render-markdown')).toHaveTextContent('Hello assistant')
+  })
+
+  it('passes search, fetch and structured MCP sources but not arbitrary page links', () => {
+    const tool = (name: string, output: unknown) => ({
+      type: 'tool-' + name, toolCallId: name, state: 'output-available', input: {}, output,
+    })
+    const parts = [
+      tool('web_search', { results: [{ url: 'https://example.com/search' }] }),
+      tool('web_fetch', 'Title: Page\nURL: https://example.com/page\n\nhttps://example.com/body'),
+      tool('lookup', JSON.stringify({ sources: [{ url: 'https://example.com/mcp' }] })),
+      { type: 'text', text: 'answer' },
+    ]
+    render(
+      <MessageItem message={makeMsg({ parts }) as any} isFirstMessage isLastMessage status="ready" />
+    )
+    expect(screen.getByText('answer')).toHaveAttribute(
+      'data-sources',
+      'https://example.com/search,https://example.com/page,https://example.com/mcp'
+    )
   })
 
   it('renders user message in a bubble (no markdown renderer)', () => {

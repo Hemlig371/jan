@@ -1,8 +1,22 @@
 import { describe, it, expect, vi } from 'vitest'
 import {
   fetchTopRemoteModels,
+  reportedContextWindow,
   supportsRemoteCatalog,
 } from '../remoteModelCatalog'
+
+it('retains a reported window without inferring one from input or output caps', async () => {
+  const fetcher = vi.fn().mockResolvedValue(mkResponse({
+    data: [{ id: 'gpt-4o', context_window: 128000 }],
+  }))
+  const [model] = await fetchTopRemoteModels(mkOpenAIProvider(), fetcher)
+  expect(model.reportedContextWindow).toBe(128000)
+  expect(fetcher).toHaveBeenCalledTimes(1)
+  expect(reportedContextWindow({ inputTokenLimit: 100, max_tokens: 200 })).toBeUndefined()
+  for (const context_length of [0, -1, 0.1, '128000', Infinity, null]) {
+    expect(reportedContextWindow({ context_length })).toBeUndefined()
+  }
+})
 
 function mkResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {

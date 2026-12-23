@@ -224,6 +224,17 @@ describe('TauriProvidersService', () => {
   })
 
   describe('fetchModelsFromProvider', () => {
+    it('reports explicit windows alongside the unchanged ID list', async () => {
+      vi.mocked(fetchTauri).mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ data: [{ id: 'a', context_length: 8192 }, { id: 'b' }] }),
+      } as any)
+      const onWindow = vi.fn()
+      const ids = await svc.fetchModelsFromProvider(baseProvider, onWindow)
+      expect(ids).toEqual(['a', 'b'])
+      expect(onWindow.mock.calls).toEqual([['a', 8192]])
+    })
+
     const baseProvider = {
       provider: 'test-provider',
       base_url: 'https://api.test.com/v1',

@@ -89,12 +89,18 @@ describe('error utilities', () => {
       ).toEqual({ requestTokens: 518, contextTokens: 512 })
     })
 
-    it('returns null when no token counts are present', () => {
-      expect(parseContextOverflow(OUT_OF_CONTEXT_SIZE)).toBeNull()
-      // Cloud messages use other layouts; never misread them as counts.
+    it('reads explicit remote request and window counts', () => {
       expect(
         parseContextOverflow('prompt is too long: 210000 tokens > 200000 maximum')
-      ).toBeNull()
+      ).toEqual({ requestTokens: 210000, contextTokens: 200000 })
+      expect(
+        parseContextOverflow('The prompt is too long: 297754, model maximum context length: 262144')
+      ).toEqual({ requestTokens: 297754, contextTokens: 262144 })
+    })
+
+    it('ignores ambiguous or invalid token counts', () => {
+      expect(parseContextOverflow(OUT_OF_CONTEXT_SIZE)).toBeNull()
+      expect(parseContextOverflow('prompt is too long: 100 tokens > 0 maximum')).toBeNull()
       expect(
         parseContextOverflow(
           'input length and `max_tokens` exceed context limit: 188240 + 21333 > 200000'

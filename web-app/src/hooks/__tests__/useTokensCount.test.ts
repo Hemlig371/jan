@@ -134,6 +134,18 @@ describe('useTokensCount', () => {
     expect(result.current.modelDisplayName).toBe('GPT X')
   })
 
+  it('uses the remote window for Chat and Cowork without consulting the local engine', () => {
+    modelProviderState.selectedProvider = 'openai'
+    modelProviderState.selectedModel = { id: 'gpt-x', reportedContextWindow: 8000 }
+    const messages = [makeMessage({ metadata: { usage: { totalTokens: 2000 } } })]
+    const chat = renderHook(() => useTokensCount(messages))
+    const cowork = renderHook(() => useTokensCount([], { usage: { totalTokens: 4000 } }))
+    expect(chat.result.current.maxTokens).toBe(8000)
+    expect(chat.result.current.percentage).toBe(25)
+    expect(cowork.result.current.percentage).toBe(50)
+    expect(mockGetModelProps).not.toHaveBeenCalled()
+  })
+
   it('does not call llamacpp getModelProps for a remote provider', async () => {
     modelProviderState.selectedProvider = 'openai'
     const messages = [
