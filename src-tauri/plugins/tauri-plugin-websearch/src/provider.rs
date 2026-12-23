@@ -1371,6 +1371,17 @@ mod tests {
     }
 
     #[test]
+    fn direct_fetch_sends_a_user_agent() {
+        let client = reqwest::Client::new();
+        let url = reqwest::Url::parse("https://en.wikipedia.org/wiki/SearXNG").unwrap();
+        let req = direct_fetch_request(&client, url).build().unwrap();
+        let agents: Vec<_> = req.headers().get_all("user-agent").iter().collect();
+        assert_eq!(agents, [DIRECT_FETCH_USER_AGENT]);
+        assert!(DIRECT_FETCH_USER_AGENT.starts_with("jan-websearch/"));
+        assert!(DIRECT_FETCH_USER_AGENT.contains("github.com/janhq/jan"));
+    }
+
+    #[test]
     fn web_search_config_debug_redacts_the_key() {
         let config = WebSearchConfig {
             provider: Some("tavily".into()),

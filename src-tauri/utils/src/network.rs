@@ -523,4 +523,62 @@ mod tests {
         );
         drop(listener);
     }
+
+    #[test]
+    fn netstat_line_pid_matches_only_the_exact_local_listener() {
+        let listening = "  TCP    0.0.0.0:1337           0.0.0.0:0              LISTENING       4242";
+        assert_eq!(netstat_line_pid(listening, 1337), Some(4242));
+
+        // The substring bug this guards against: ":1337" inside ":13370".
+        let other_port = "  TCP    0.0.0.0:13370          0.0.0.0:0              LISTENING       9999";
+        assert_eq!(netstat_line_pid(other_port, 1337), None);
+        assert_eq!(netstat_line_pid(other_port, 13370), Some(9999));
+
+        // Non-LISTENING rows and UDP rows (no state column) never match.
+        let established = "  TCP    127.0.0.1:1337        127.0.0.1:54321      ESTABLISHED     4242";
+        assert_eq!(netstat_line_pid(established, 1337), None);
+        let udp = "  UDP    0.0.0.0:1337           *:*                                    4242";
+        assert_eq!(netstat_line_pid(udp, 1337), None);
+
+        // IPv6 local address.
+        let v6 = "  TCP    [::]:1337              [::]:0                 LISTENING       4242";
+        assert_eq!(netstat_line_pid(v6, 1337), Some(4242));
+
+        // The port in the *foreign* column never counts — only the local one.
+        let foreign_only = "  TCP    0.0.0.0:0              0.0.0.0:1337           LISTENING       4242";
+        assert_eq!(netstat_line_pid(foreign_only, 1337), None);
+
+        // Malformed rows: unparseable PID, local address without a port, empty
+        // line — every early-return path resolves to None, never a wrong PID.
+        let bad_pid = "  TCP    0.0.0.0:1337           0.0.0.0:0              LISTENING       ???";
+        assert_eq!(netstat_line_pid(bad_pid, 1337), None);
+        let no_local_port = "  TCP    0.0.0.0              0.0.0.0              LISTENING       4242";
+        assert_eq!(netstat_line_pid(no_local_port, 1337), None);
+        assert_eq!(netstat_line_pid("", 1337), None);
+    }
+
+    #[test]
+    fn port_in_use_message_names_the_occupant_when_resolved() {
+        let addr: std::net::SocketAddr = "127.0.0.1:1337".parse().unwrap();
+        let occupant = ProcessUsingPort {
+            pid: 4242,
+            name: "node".to_string(),
+            cmd: vec![],
+        };
+        let msg = port_in_use_message(addr, Some(&occupant));
+        assert!(msg.contains("1337"), "names the port: {msg}");
+        assert!(msg.contains("already in use"), "explains the conflict: {msg}");
+        assert!(msg.contains("node"), "names the process: {msg}");
+        assert!(msg.contains("PID 4242"), "names the PID: {msg}");
+    }
+
+    #[test]
+    fn port_in_use_message_falls_back_when_owner_unknown() {
+        let addr: std::net::SocketAddr = "127.0.0.1:1337".parse().unwrap();
+        let msg = port_in_use_message(addr, None);
+        assert!(msg.contains("1337"), "names the port: {msg}");
+        assert!(msg.contains("already in use"), "explains the conflict: {msg}");
+        assert!(msg.contains("process"), "gives the remedy: {msg}");
+        assert!(!msg.contains("PID"), "no owner, so no PID: {msg}");
+    }
 }

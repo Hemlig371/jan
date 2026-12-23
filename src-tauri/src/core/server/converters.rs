@@ -1742,6 +1742,34 @@ mod tests {
     }
 
     #[test]
+    fn push_bytes_keeps_a_character_cut_between_chunks() {
+        let body = "data: {\"t\":\"日本語\"}\n\n".as_bytes();
+        for at in 1..body.len() {
+            let mut acc = SseAccumulator::new();
+            let mut events = acc.push_bytes(&body[..at]);
+            events.extend(acc.push_bytes(&body[at..]));
+            assert_eq!(events.len(), 1, "cut at byte {at}");
+            assert_eq!(events[0].data, "{\"t\":\"日本語\"}", "cut at byte {at}");
+        }
+    }
+
+    #[test]
+    fn push_bytes_joins_a_crlf_cut_between_chunks() {
+        let mut acc = SseAccumulator::new();
+        assert!(acc.push_bytes(b"data: x\r\n\r").is_empty());
+        let events = acc.push_bytes(b"\n");
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].data, "x");
+    }
+
+    #[test]
+    fn finish_flushes_a_trailing_line_fed_as_bytes() {
+        let mut acc = SseAccumulator::new();
+        assert!(acc.push_bytes(b"data: tail").is_empty());
+        assert_eq!(acc.finish().map(|e| e.data), Some("tail".to_string()));
+    }
+
+    #[test]
     fn finish_is_empty_when_buffer_has_no_fields() {
         let mut acc = SseAccumulator::new();
         acc.push("data: done\n\n");

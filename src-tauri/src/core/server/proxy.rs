@@ -3129,10 +3129,141 @@ mod tests {
     }
 
     #[test]
+    fn addr_in_use_names_process_when_port_has_a_known_owner() {
+        // Bind a real socket so the port has a known owner (this test process).
+        let listener = std::net::TcpListener::bind("127.0.0.1:0")
+            .expect("should bind a loopback listener");
+        let port = listener.local_addr().unwrap().port();
+        let addr: SocketAddr = format!("127.0.0.1:{port}").parse().unwrap();
+        let err = std::io::Error::new(std::io::ErrorKind::AddrInUse, "Address already in use");
+        let msg = map_bind_error(addr, err).to_string();
+
+        assert!(msg.contains(&port.to_string()), "should name the port: {msg}");
+        assert!(msg.contains("already in use"), "should explain the conflict: {msg}");
+
+        // When the platform tooling (lsof / netstat) can resolve the owner,
+        // the message must name it by PID; otherwise the generic remedy
+        // applies and there is nothing to assert on.
+        if let Some(occupant) = jan_utils::network::find_process_using_port(port) {
+            assert!(
+                msg.contains(&format!("PID {}", occupant.pid)),
+                "should name the owning process: {msg}"
+            );
+        }
+    }
+
+    #[test]
     fn non_addr_in_use_error_passes_through() {
         let addr: SocketAddr = "127.0.0.1:1337".parse().unwrap();
         let err = std::io::Error::new(std::io::ErrorKind::PermissionDenied, "denied");
         let msg = map_bind_error(addr, err).to_string();
         assert!(msg.contains("denied"), "should keep the original error: {msg}");
+    }
+
+    mod stream_chunking {
+        use super::super::{
+            body_channel, forward_converted_stream, transform_and_forward_stream, ResBody,
+        };
+        use crate::core::server::converters::GoogleGenerateContentConverter;
+        use http_body_util::BodyExt;
+        use hyper::body::Bytes;
+
+        /// An upstream body that arrives as two network chunks, cut at `at`.
+        fn cut_at(
+            body: &str,
+            at: usize,
+        ) -> impl futures_util::Stream<Item = Result<Bytes, reqwest::Error>> + Unpin {
+            let (head, tail) = body.as_bytes().split_at(at);
+            futures_util::stream::iter(vec![
+                Ok(Bytes::copy_from_slice(head)),
+                Ok(Bytes::copy_from_slice(tail)),
+            ])
+        }
+
+        async fn read_body(body: ResBody) -> String {
+            let bytes = body.collect().await.unwrap().to_bytes();
+            String::from_utf8(bytes.to_vec()).unwrap()
+        }
+
+        /// The JSON payload of every `data:` line except `[DONE]`.
+        fn data_payloads(body: &str) -> Vec<serde_json::Value> {
+            body.lines()
+                .filter_map(|line| line.strip_prefix("data: "))
+                .filter(|data| *data != "[DONE]")
+                .map(|data| serde_json::from_str(data).unwrap())
+                .collect()
+        }
+
+        #[tokio::test]
+        async fn anthropic_stream_survives_a_cut_anywhere_in_the_upstream_body() {
+            let upstream = concat!(
+                "data: {\"id\":\"c1\",\"model\":\"m\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"日本語\"}}]}\n\n",
+                "data: {\"id\":\"c1\",\"model\":\"m\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\" text\"}}]}\n\n",
+                "data: {\"id\":\"c1\",\"model\":\"m\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n",
+                "data: [DONE]\n\n",
+            );
+            for at in 1..upstream.len() {
+                let (sender, body) = body_channel();
+                let (_, out) = tokio::join!(
+                    transform_and_forward_stream(cut_at(upstream, at), sender, "/messages"),
+                    read_body(body),
+                );
+                let events = data_payloads(&out);
+                let text: String = events
+                    .iter()
+                    .filter(|e| e["delta"]["type"] == "text_delta")
+                    .filter_map(|e| e["delta"]["text"].as_str())
+                    .collect();
+                assert_eq!(text, "日本語 text", "cut at byte {at}");
+                assert!(
+                    events.iter().any(|e| e["type"] == "message_stop"),
+                    "cut at byte {at}: no message_stop in {out}"
+                );
+            }
+        }
+
+        #[tokio::test]
+        async fn anthropic_stream_reads_a_last_line_without_a_newline() {
+            let upstream = concat!(
+                "data: {\"id\":\"c1\",\"model\":\"m\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"hi\"}}]}\n\n",
+                "data: [DONE]",
+            );
+            let at = upstream.find("data: [DONE]").unwrap();
+            let (sender, body) = body_channel();
+            let (_, out) = tokio::join!(
+                transform_and_forward_stream(cut_at(upstream, at), sender, "/messages"),
+                read_body(body),
+            );
+            assert!(
+                data_payloads(&out)
+                    .iter()
+                    .any(|e| e["type"] == "message_stop"),
+                "{out}"
+            );
+        }
+
+        #[tokio::test]
+        async fn converted_stream_keeps_a_character_cut_between_chunks() {
+            let upstream = concat!(
+                "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"日本語の\"}]}}]}\r\n\r\n",
+                "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"テキスト\"}]},\"finishReason\":\"STOP\"}]}\r\n\r\n",
+            );
+            for at in 1..upstream.len() {
+                let (sender, body) = body_channel();
+                let (_, out) = tokio::join!(
+                    forward_converted_stream(
+                        cut_at(upstream, at),
+                        sender,
+                        Box::new(GoogleGenerateContentConverter::new()),
+                    ),
+                    read_body(body),
+                );
+                let text: String = data_payloads(&out)
+                    .iter()
+                    .filter_map(|c| c["choices"][0]["delta"]["content"].as_str())
+                    .collect();
+                assert_eq!(text, "日本語のテキスト", "cut at byte {at}");
+            }
+        }
     }
 }
