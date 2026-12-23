@@ -1,5 +1,5 @@
 import { useState, type ComponentType } from 'react'
-import { ChevronDown, Paperclip } from 'lucide-react'
+import { ChevronDown, FileText, Paperclip } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useTranslation } from '@/i18n/react-i18next-compat'
 import { CoworkSidePanel } from '@/containers/CoworkSidePanel'
@@ -17,6 +17,7 @@ type Row = {
   /** What the preview pane opens; absent when there is no copy to open. */
   previewPath?: string
   detail?: string
+  open?: () => void
 }
 
 type Group = {
@@ -34,11 +35,13 @@ type Group = {
 export function CoworkFilesPanel({
   attachments,
   artifacts,
+  onSummary,
   onPreview,
   onClose,
 }: {
   attachments: CoworkAttachedFile[]
   artifacts: CoworkArtifact[]
+  onSummary?: () => void
   onPreview: (path: string) => void
   onClose: () => void
 }): React.ReactElement {
@@ -46,6 +49,14 @@ export function CoworkFilesPanel({
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set())
 
   const groups: Group[] = []
+  if (onSummary) {
+    groups.push({
+      id: 'session',
+      title: 'Session',
+      Icon: FileText,
+      rows: [{ key: 'summary', name: 'COMPACT.md', label: 'MD', open: onSummary }],
+    })
+  }
   if (attachments.length > 0) {
     groups.push({
       id: 'attachments',
@@ -133,14 +144,14 @@ export function CoworkFilesPanel({
                         <li key={row.key}>
                           <button
                             type="button"
-                            disabled={!row.previewPath}
-                            onClick={() =>
-                              row.previewPath && onPreview(row.previewPath)
-                            }
+                            disabled={!row.open && !row.previewPath}
+                            onClick={row.open ?? (() => {
+                              if (row.previewPath) onPreview(row.previewPath)
+                            })}
                             title={row.previewPath}
                             className={cn(
                               'flex w-full items-center gap-2 py-1.5 pl-9 pr-3 text-left text-xs',
-                              row.previewPath
+                              row.open || row.previewPath
                                 ? 'hover:bg-muted/50'
                                 : 'cursor-default text-main-view-fg/50'
                             )}

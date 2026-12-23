@@ -4,6 +4,8 @@ import { localStorageKey } from '@/constants/localStorage'
 import { backendStorage } from '@/lib/backendStorage'
 
 type CoworkConfigState = {
+  compactPrompt?: string
+  setCompactPrompt: (prompt: string) => void
   /**
    * Open the sandboxed shell's network namespace for Cowork runs. On by
    * default: an agent surface without package installs or curl is crippled
@@ -19,6 +21,7 @@ export const useCoworkConfig = create<CoworkConfigState>()(
   persist(
     (set) => ({
       networkEnabled: true,
+      setCompactPrompt: (prompt) => set({ compactPrompt: prompt.trim() || undefined }),
       setNetworkEnabled: (networkEnabled) => set({ networkEnabled }),
     }),
     {

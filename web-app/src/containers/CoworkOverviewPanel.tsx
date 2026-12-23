@@ -27,13 +27,14 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 }
 
 /** A single quiet information rail; previews and detailed diffs remain separate. */
-export function CoworkOverviewPanel({ todos, attachments, artifacts, files, subagents, monitorCount = 0, onPreview, onChanges, onAgents, onClose }: {
+export function CoworkOverviewPanel({ todos, attachments, artifacts, files, subagents, monitorCount = 0, onSummary, onPreview, onChanges, onAgents, onClose }: {
   todos?: TodoList
   attachments: CoworkAttachedFile[]
   artifacts: CoworkArtifact[]
   files: CoworkFileDiff[]
   subagents: SubagentRun[]
   monitorCount?: number
+  onSummary?: () => void
   onPreview: (path: string) => void
   onChanges: () => void
   onAgents: () => void
@@ -60,6 +61,13 @@ export function CoworkOverviewPanel({ todos, attachments, artifacts, files, suba
         </Section>
         <Section title={t('common:overview.files')}>
           <div className="space-y-1">
+            {onSummary && (
+              <button type="button" onClick={onSummary} className="-mx-1 flex w-[calc(100%+0.5rem)] items-center gap-2.5 rounded-lg px-1 py-1.5 text-left hover:bg-muted/50">
+                <FileText className="size-4 text-blue-500" />
+                <span className="text-sm">COMPACT.md</span>
+                <span className="ml-auto text-xs text-muted-foreground">Session</span>
+              </button>
+            )}
             {artifacts.map((a) => {
               const Icon = a.group === 'Code' ? FileCode2 : a.group === 'Image' ? FileImage : a.group === 'Audio' ? FileAudio : a.group === 'Video' ? FileVideo : FileText
               const color = a.group === 'Code' ? 'text-violet-500' : a.group === 'Image' ? 'text-emerald-500' : a.group === 'Document' ? 'text-blue-500' : 'text-amber-500'
@@ -71,7 +79,7 @@ export function CoworkOverviewPanel({ todos, attachments, artifacts, files, suba
             {attachments.map((f) => <button key={f.path} type="button" disabled={!f.workspacePath} onClick={() => f.workspacePath && onPreview(f.workspacePath)} className="flex w-full items-center gap-2.5 rounded-lg py-2 text-left hover:bg-muted/60 disabled:cursor-default">
               <FileText className="size-4 shrink-0 text-muted-foreground" /><span className="truncate text-xs">{f.name}</span>
             </button>)}
-            {!artifacts.length && !attachments.length && <p className="text-sm leading-6 text-muted-foreground">{t('common:overview.noFiles')}</p>}
+            {!onSummary && !artifacts.length && !attachments.length && <p className="text-sm leading-6 text-muted-foreground">{t('common:overview.noFiles')}</p>}
           </div>
         </Section>
         {files.length > 0 && <Section title={t('common:changes.title')}>

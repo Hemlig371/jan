@@ -29,7 +29,10 @@ import { getModelDisplayName, getProviderTitle } from '@/lib/utils'
 import { predefinedProviders } from '@/constants/providers'
 import { providerHasRemoteApiKeys } from '@/lib/provider-api-keys'
 import { runSlashCommand, SLASH_COMMANDS } from '@/lib/coworkCommands'
-import { compactCowork, compactLimits, CompactError } from '@/lib/coworkCompact'
+import { CoworkSidePanel } from '@/containers/CoworkSidePanel'
+import { RenderMarkdown } from '@/containers/RenderMarkdown'
+import { useCoworkConfig } from '@/hooks/useCoworkConfig'
+import { compactSummary, compactCowork, compactLimits, CompactError } from '@/lib/coworkCompact'
 import { getLocalPropsExtension } from '@/lib/llamacppRouterProps'
 import { useThreads } from '@/hooks/useThreads'
 import { useAssistant } from '@/hooks/useAssistant'
@@ -256,6 +259,7 @@ export function CoworkPage() {
   const [rail, setRail] = useState<
     | { kind: 'preview'; path: string }
     | { kind: 'diff'; answerId?: string }
+    | { kind: 'summary' }
     | { kind: 'files' }
     | { kind: 'todos' }
     | { kind: 'tasks' }
@@ -437,6 +441,11 @@ export function CoworkPage() {
     () => sessionAttachments(displayedTurns),
     [displayedTurns]
   )
+  const summary = compactSummary(session?.messages)
+  const showSummary = summary ? () => setRail({ kind: 'summary' }) : undefined
+  useEffect(() => {
+    if (!summary && rail?.kind === 'summary') setRail(null)
+  }, [summary, rail])
   const artifacts = useMemo(
     // The attached folder is the workspace root (#8882), so a relative tool path
     // resolves against it; fall back to the sandbox when nothing is attached.
@@ -1246,7 +1255,7 @@ export function CoworkPage() {
         const assistant = thread ? thread.assistants?.[0] : useAssistant.getState().currentAssistant
         const params = assistant?.id === 'model-only' ? {} : assistant?.parameters ?? {}
         return { model, ...compactLimits(choice.settings, props?.nCtx, params) }
-      }, isCurrent)
+      }, isCurrent, useCoworkConfig.getState().compactPrompt)
       if (!result) {
         toast(t('common:cmdNothingToCompact'))
         return
@@ -1982,7 +1991,7 @@ export function CoworkPage() {
                         }
                       />
                       <CoworkFilesChip
-                        count={attachments.length + artifacts.length}
+                        count={attachments.length + artifacts.length + (summary ? 1 : 0)}
                         open={rail?.kind === 'files'}
                         onToggle={() =>
                           setRail((r) =>
@@ -2020,6 +2029,13 @@ export function CoworkPage() {
           aria-hidden="true"
         />
         <AnimatePresence initial={false}>
+        {rail?.kind === 'summary' && summary && (
+          <CoworkSidePanel title="COMPACT.md" onClose={() => setRail(null)}>
+            <div className="h-full overflow-y-auto p-4">
+              <RenderMarkdown content={summary} />
+            </div>
+          </CoworkSidePanel>
+        )}
         {rail?.kind === 'preview' && (
           <CoworkPreviewPanel
             roots={[folder, workspacePath]}
@@ -2038,6 +2054,7 @@ export function CoworkPage() {
           <CoworkFilesPanel
             attachments={attachments}
             artifacts={artifacts}
+            onSummary={showSummary}
             onPreview={showPreview}
             onClose={() => setRail(null)}
           />
@@ -2075,6 +2092,7 @@ export function CoworkPage() {
             todos={session?.todos}
             attachments={attachments}
             artifacts={artifacts}
+            onSummary={showSummary}
             files={fileDiffs}
             subagents={subagents}
             monitorCount={monitors.length}

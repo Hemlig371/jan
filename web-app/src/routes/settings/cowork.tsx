@@ -26,6 +26,7 @@ import {
 } from '@tabler/icons-react'
 import { toast } from 'sonner'
 import { useTranslation } from '@/i18n/react-i18next-compat'
+import { DEFAULT_COMPACT_PROMPT } from '@/lib/coworkCompactPrompt'
 import { useCoworkConfig } from '@/hooks/useCoworkConfig'
 import { getSandboxStatus } from '@/lib/agentTools'
 import type { SandboxStatus } from '@janhq/tauri-plugin-agent-tools-api'
@@ -54,7 +55,7 @@ type EntryKind = 'memory' | 'skill'
 /** An open editor. `original` is unset when creating, which is what unlocks the
  * name field: renaming an existing entry would mean a write plus a delete. */
 type Editor = {
-  kind: EntryKind
+  kind: EntryKind | 'prompt'
   original?: string
   name: string
   content: string
@@ -69,6 +70,8 @@ const SKILL_TEMPLATE = '---\ndescription: \n---\n\n'
 
 function CoworkSettingsContent() {
   const { t } = useTranslation()
+  const compactPrompt = useCoworkConfig((s) => s.compactPrompt)
+  const setCompactPrompt = useCoworkConfig((s) => s.setCompactPrompt)
   const networkEnabled = useCoworkConfig((s) => s.networkEnabled)
   const setNetworkEnabled = useCoworkConfig((s) => s.setNetworkEnabled)
   // `undefined` until the probe answers, so the row reads as "checking" rather
@@ -130,6 +133,12 @@ function CoworkSettingsContent() {
     if (!editor) return
     const name = editor.name.trim()
     if (!name) return
+    if (editor.kind === 'prompt') {
+      if (!editor.content.trim()) return
+      setCompactPrompt(editor.content.trim() === DEFAULT_COMPACT_PROMPT ? '' : editor.content)
+      setEditor(null)
+      return
+    }
     setSaving(true)
     try {
       if (editor.kind === 'skill') await writeSkill(name, editor.content)
@@ -302,6 +311,26 @@ function CoworkSettingsContent() {
               )}
             </Card>
 
+            <Card header={<h1 className="text-foreground font-studio font-medium text-base mb-2">Prompts</h1>}>
+              <CardItem
+                title="Compact"
+                description="Conversation summarization instructions"
+                actions={
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    title={t('common:edit')}
+                    onClick={() => setEditor({
+                      kind: 'prompt', original: 'Compact', name: 'Compact',
+                      content: compactPrompt || DEFAULT_COMPACT_PROMPT,
+                    })}
+                  >
+                    <IconPencil size={16} className="text-muted-foreground" />
+                  </Button>
+                }
+              />
+            </Card>
+
             <Card header={sectionHeader('settings:cowork.skills', 'skill')}>
               {skills.length === 0 ? (
                 <CardItem description={t('settings:cowork.noSkills')} />
@@ -322,14 +351,14 @@ function CoworkSettingsContent() {
         <DialogContent className="max-w-2xl">
           <DialogHeader>
             <DialogTitle>
-              {t(
+              {editor?.kind === 'prompt' ? 'Edit Compact prompt' : t(
                 editor?.kind === 'skill'
                   ? 'settings:cowork.editSkill'
                   : 'settings:cowork.editMemory'
               )}
             </DialogTitle>
             <DialogDescription>
-              {t(
+              {editor?.kind === 'prompt' ? 'Use {{summary_budget}} for the available summary token budget.' : t(
                 editor?.kind === 'skill'
                   ? 'settings:cowork.editSkillDesc'
                   : 'settings:cowork.editMemoryDesc'
@@ -362,12 +391,17 @@ function CoworkSettingsContent() {
             />
           </div>
           <DialogFooter>
+            {editor?.kind === 'prompt' && (
+              <Button variant="outline" onClick={() => setEditor({ ...editor, content: DEFAULT_COMPACT_PROMPT })}>
+                Restore default
+              </Button>
+            )}
             <Button variant="link" onClick={() => setEditor(null)}>
               {t('common:cancel')}
             </Button>
             <Button
               onClick={save}
-              disabled={saving || !editor?.name.trim()}
+              disabled={saving || !editor?.name.trim() || (editor?.kind === 'prompt' && !editor.content.trim())}
             >
               {t('common:save')}
             </Button>
