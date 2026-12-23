@@ -1,4 +1,5 @@
 {
+  "compactSession": "Session",
   "compactError": {
     "unknown": "Compaction failed. The model context window is unknown. The original context was not replaced.",
     "budget": "Compaction failed. The history or summary exceeds the available budget. The original context was not replaced.",

@@ -311,10 +311,10 @@ function CoworkSettingsContent() {
               )}
             </Card>
 
-            <Card header={<h1 className="text-foreground font-studio font-medium text-base mb-2">Prompts</h1>}>
+            <Card header={<h1 className="text-foreground font-studio font-medium text-base mb-2">{t('settings:cowork.prompts')}</h1>}>
               <CardItem
                 title="Compact"
-                description="Conversation summarization instructions"
+                description={t('settings:cowork.compactPromptDesc')}
                 actions={
                   <Button
                     variant="ghost"
@@ -351,14 +351,14 @@ function CoworkSettingsContent() {
         <DialogContent className="max-w-2xl">
           <DialogHeader>
             <DialogTitle>
-              {editor?.kind === 'prompt' ? 'Edit Compact prompt' : t(
+              {editor?.kind === 'prompt' ? t('settings:cowork.editCompactPrompt') : t(
                 editor?.kind === 'skill'
                   ? 'settings:cowork.editSkill'
                   : 'settings:cowork.editMemory'
               )}
             </DialogTitle>
             <DialogDescription>
-              {editor?.kind === 'prompt' ? 'Use {{summary_budget}} for the available summary token budget.' : t(
+              {editor?.kind === 'prompt' ? t('settings:cowork.compactBudgetHint') : t(
                 editor?.kind === 'skill'
                   ? 'settings:cowork.editSkillDesc'
                   : 'settings:cowork.editMemoryDesc'
@@ -393,7 +393,7 @@ function CoworkSettingsContent() {
           <DialogFooter>
             {editor?.kind === 'prompt' && (
               <Button variant="outline" onClick={() => setEditor({ ...editor, content: DEFAULT_COMPACT_PROMPT })}>
-                Restore default
+                {t('settings:cowork.restoreDefault')}
               </Button>
             )}
             <Button variant="link" onClick={() => setEditor(null)}>

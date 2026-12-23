@@ -52,7 +52,7 @@ export function CoworkFilesPanel({
   if (onSummary) {
     groups.push({
       id: 'session',
-      title: 'Session',
+      title: t('common:compactSession'),
       Icon: FileText,
       rows: [{ key: 'summary', name: 'COMPACT.md', label: 'MD', open: onSummary }],
     })

@@ -215,6 +215,11 @@
     "endpointPlaceholder": "https://searx.example.com"
   },
   "cowork": {
+    "prompts": "Prompts",
+    "compactPromptDesc": "Conversation summarization instructions",
+    "editCompactPrompt": "Edit Compact prompt",
+    "compactBudgetHint": "Use {{summary_budget}} for the available summary token budget.",
+    "restoreDefault": "Restore default",
     "title": "Agent",
     "description": "What Jan can do on your computer: its sandboxed shell, plus the memories and skills kept permanently in your Jan data folder.",
     "shell": "Shell Commands",

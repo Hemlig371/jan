@@ -65,7 +65,7 @@ export function CoworkOverviewPanel({ todos, attachments, artifacts, files, suba
               <button type="button" onClick={onSummary} className="-mx-1 flex w-[calc(100%+0.5rem)] items-center gap-2.5 rounded-lg px-1 py-1.5 text-left hover:bg-muted/50">
                 <FileText className="size-4 text-blue-500" />
                 <span className="text-sm">COMPACT.md</span>
-                <span className="ml-auto text-xs text-muted-foreground">Session</span>
+                <span className="ml-auto text-xs text-muted-foreground">{t('common:compactSession')}</span>
               </button>
             )}
             {artifacts.map((a) => {
