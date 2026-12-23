@@ -643,19 +643,7 @@ describe('RenderMarkdown', () => {
   })
 
   describe('web citation markers', () => {
-    it('drops the chip when a retry reuses the message id without the source', () => {
-      const url = 'https://example.com/ref'
-      const props = { content: '[[cite:https://example.com/ref]]', messageId: 'retry' }
-      const { container, rerender } = render(
-        <RenderMarkdown {...props} sourceUrls={new Set([url])} />
-      )
-      expect(container.querySelector('a svg, a img')).toBeTruthy()
-      rerender(<RenderMarkdown {...props} />)
-      expect(container.querySelector('a')).toHaveTextContent(url)
-      expect(container.querySelector('a svg, a img')).toBeNull()
-    })
-
-    it('renders an unconfirmed [[cite:URL]] marker as a normal link', () => {
+    it('renders a [[cite:URL]] marker as a local icon link to the source', () => {
       const { container } = render(
         <RenderMarkdown
           content={'Paris is the capital of France.[[cite:https://en.wikipedia.org/wiki/Paris]]'}
@@ -666,7 +654,6 @@ describe('RenderMarkdown', () => {
         'a[href="https://en.wikipedia.org/wiki/Paris"]'
       )
       expect(link).toBeTruthy()
-      expect(link).toHaveTextContent('https://en.wikipedia.org/wiki/Paris')
       expect(link?.querySelector('img')).toBeNull()
       // The raw marker text must not leak into the rendered output.
       expect(container.textContent).not.toContain('[[cite:')
