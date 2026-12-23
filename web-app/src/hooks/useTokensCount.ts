@@ -175,8 +175,12 @@ export const useTokensCount = (
         }
       }
       const usage = source?.usage ?? getLatestServerUsage(messages)
+      const maxTokens = selectedModel.reportedContextWindow
+      const tokenCount = usage.totalTokens ?? 0
       return {
-        tokenCount: usage.totalTokens ?? 0,
+        tokenCount,
+        maxTokens,
+        percentage: maxTokens ? (tokenCount / maxTokens) * 100 : undefined,
         inputTokens: usage.inputTokens,
         outputTokens: usage.outputTokens,
         loading: false,

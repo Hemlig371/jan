@@ -15,7 +15,7 @@ import {
   API_KEY_FALLBACKS_SETTING_KEY,
   providerRemoteApiKeyChain,
 } from '@/lib/provider-api-keys'
-import { ensureAnthropicHeaders } from '@/lib/remoteModelCatalog'
+import { ensureAnthropicHeaders, reportedContextWindow } from '@/lib/remoteModelCatalog'
 import { toProviderUnreachable } from '@/lib/provider-unreachable'
 import { extensionProviderFetch } from '@/lib/extensions/providers'
 
@@ -148,7 +148,10 @@ export class TauriProvidersService extends DefaultProvidersService {
     }
   }
 
-  async fetchModelsFromProvider(provider: ModelProvider): Promise<string[]> {
+  async fetchModelsFromProvider(
+    provider: ModelProvider,
+    onContextWindow?: (id: string, size: number) => void
+  ): Promise<string[]> {
     if (!provider.base_url) {
       throw new Error('Provider must have base_url configured')
     }
@@ -229,6 +232,17 @@ export class TauriProvidersService extends DefaultProvidersService {
         }
 
         const data = await response.json()
+
+        if (onContextWindow) {
+          const rows = Array.isArray(data.data) ? data.data : Array.isArray(data) ? data : data.models
+          if (Array.isArray(rows)) {
+            for (const row of rows) {
+              if (typeof row?.id !== 'string') continue
+              const size = reportedContextWindow(row)
+              if (size) onContextWindow(row.id, size)
+            }
+          }
+        }
 
         if (data.data && Array.isArray(data.data)) {
           return data.data

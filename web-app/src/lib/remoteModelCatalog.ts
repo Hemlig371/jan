@@ -2,8 +2,17 @@ import { providerRemoteApiKeyChain } from './provider-api-keys'
 
 export type RemoteCatalogModel = {
   id: string
+  reportedContextWindow?: number
   capabilities: string[]
   createdMs: number
+}
+
+// An input or output cap alone is not a context window.
+export function reportedContextWindow(row: Record<string, unknown>) {
+  const size = row.context_length ?? row.context_window
+  return typeof size === 'number' && Number.isSafeInteger(size) && size > 0
+    ? size
+    : undefined
 }
 
 type ProviderLike = {
@@ -248,7 +257,12 @@ function normalizeCatalog(kind: CatalogKind, rows: unknown[]): RemoteCatalogMode
     const caps = inferCaps(id)
     if (!caps) continue
     const createdMs = parseCreated(row.created, row.created_at)
-    parsed.push({ id, capabilities: caps, createdMs })
+    parsed.push({
+      id,
+      capabilities: caps,
+      createdMs,
+      reportedContextWindow: reportedContextWindow(row),
+    })
   }
 
   if (kind === 'gemini') {

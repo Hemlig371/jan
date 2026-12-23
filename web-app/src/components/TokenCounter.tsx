@@ -88,8 +88,7 @@ export const TokenCounter = memo(function TokenCounter({
     return 'ok'
   }, [pct])
 
-  // Remote providers report no context-window denominator, so a percentage is
-  // meaningless. Show a plain total-tokens badge once a turn has counted tokens.
+  // Without a reported window, show the measured usage alone.
   if (!tokenData.maxTokens) {
     if (totalTokens <= 0) return null
     return (

@@ -39,6 +39,8 @@ type TemplateKwarg = {
  */
 type Model = {
   id: string
+  /** Display only. Never used to size requests or trim messages. */
+  reportedContextWindow?: number
   model?: string
   name?: string
   displayName?: string

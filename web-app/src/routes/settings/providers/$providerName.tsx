@@ -511,6 +511,7 @@ function ProviderDetail() {
     setRefreshingModels(true)
     try {
       let newModels: Model[]
+      const windows = new Map<string, number>()
       if (supportsRemoteCatalog(provider)) {
         const catalog = await fetchTopRemoteModels(
           provider,
@@ -521,17 +522,19 @@ function ProviderDetail() {
           model: m.id,
           name: m.id,
           capabilities: m.capabilities,
+          reportedContextWindow: m.reportedContextWindow,
           version: '1.0',
         }))
       } else {
         const modelIds = await serviceHub
           .providers()
-          .fetchModelsFromProvider(provider)
+          .fetchModelsFromProvider(provider, (id, size) => windows.set(id, size))
         newModels = modelIds.map((id) => ({
           id,
           model: id,
           name: id,
           capabilities: ['completion'],
+          reportedContextWindow: windows.get(id),
           version: '1.0',
         }))
       }
@@ -570,13 +573,20 @@ function ProviderDetail() {
         (model) => !existingModelIds.includes(model.id)
       )
 
-      if (modelsToAdd.length > 0) {
-        const updatedModels = [...provider.models, ...modelsToAdd]
+      const refreshedIds = new Set(newModels.map((m) => m.id))
+      const existing = provider.models.map((m) => {
+        const size = windows.get(m.id)
+        if (!refreshedIds.has(m.id) || size === m.reportedContextWindow) return m
+        return { ...m, reportedContextWindow: size }
+      })
+      if (modelsToAdd.length || existing.some((m, i) => m !== provider.models[i])) {
         updateProvider(providerName, {
           ...provider,
-          models: updatedModels,
+          models: [...existing, ...modelsToAdd],
         })
+      }
 
+      if (modelsToAdd.length > 0) {
         toast.success(t('providers:models'), {
           description: t('providers:refreshModelsSuccess', {
             count: modelsToAdd.length,
