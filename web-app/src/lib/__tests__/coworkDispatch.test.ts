@@ -41,6 +41,33 @@ describe('dispatchCoworkTool', () => {
     executeAgentTool.mockResolvedValue({ content: 'ok' })
   })
 
+  it('describes MCP resources without loading links or exposing binary payloads', () => {
+    const { output } = coworkMcpOutput([
+      { type: 'resource_link', name: 'Report', uri: 'file:///report.pdf', mimeType: 'application/pdf' },
+      { type: 'resource', resource: { uri: 'data://note', text: 'hello' } },
+      { type: 'resource', resource: { uri: 'data://file', blob: 'secret' } },
+      { type: 'audio', mimeType: 'audio/wav', data: 'secret' },
+      { type: 'other', data: 'secret' },
+    ])
+    expect(output).toContain('Report file:///report.pdf application/pdf')
+    expect(output).toContain('data://note]\nhello')
+    expect(output).toContain('data://file content omitted')
+    expect(output).toContain('audio audio/wav content omitted')
+    expect(output).toContain('other content omitted')
+    expect(output).not.toContain('secret')
+  })
+
+  it('reserves the original text budget and clips resources at Unicode boundaries', () => {
+    const items = [
+      { type: 'resource', resource: { uri: 'x', text: '😀more' } },
+      { type: 'text', text: 'end' },
+    ]
+    expect(coworkMcpOutput(items, 17).output).toBe(
+      '[resource x]\n😀\n[Additional MCP content truncated]\nend'
+    )
+    expect(coworkMcpOutput(items, 0).output).toContain('😀more')
+  })
+
   it('keeps MCP screenshots out of transcript text and validates their bytes', () => {
     const data = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/w8AAgMBApWl9X8AAAAASUVORK5CYII='
     const image = { type: 'image', data, mimeType: 'image/png' }

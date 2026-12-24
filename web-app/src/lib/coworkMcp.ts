@@ -1,4 +1,5 @@
 import { isMcpImage, mcpImage, type McpContentItem } from './tool-image-sentinel'
+import { useMCPServers } from '@/hooks/useMCPServers'
 import { untilAborted } from './stopped-tool-calls'
 import type { MCPTool } from '@/types/completion'
 import type { MCPService } from '@/services/mcp/types'
@@ -83,7 +84,10 @@ export async function dispatchCoworkMcp(
       maxOutputChars,
     }, signal), signal)
     if (result.error) return { output: result.error, isError: true }
-    return coworkMcpOutput(result.content)
+    const limit = useMCPServers.getState().settings.maxToolOutputChars
+    return coworkMcpOutput(result.content, maxOutputChars && maxOutputChars > 0
+      ? Math.min(limit, maxOutputChars)
+      : limit)
   } catch (error) {
     return { output: String(error), isError: true }
   } finally {
@@ -91,10 +95,34 @@ export async function dispatchCoworkMcp(
   }
 }
 
+type CoworkContent = McpContentItem & {
+  name?: string
+  uri?: string
+  resource?: { uri?: string; mimeType?: string; text?: string; blob?: string }
+}
+
+function describeContent(item: CoworkContent): string {
+  const resource = item.type === 'resource' ? item.resource : undefined
+  const label = [item.type || 'unknown', item.name, resource?.uri ?? item.uri,
+    resource?.mimeType ?? item.mimeType].filter((v) => typeof v === 'string').join(' ')
+  if (typeof resource?.text === 'string') return `[${label}]\n${resource.text}`
+  if (item.type === 'resource_link') return `[${label}]`
+  return `[${label} content omitted]`
+}
+
 // Keep image bytes out of the transcript. The runner adds them to model messages.
-export function coworkMcpOutput(items: McpContentItem[]): ToolOutcome {
+export function coworkMcpOutput(items: CoworkContent[], limit = 0): ToolOutcome {
   const images: NonNullable<ToolOutcome['images']> = []
   const text: string[] = []
+  // Rust already capped regular text. Use only the remainder for resource
+  // descriptions and embedded text, counting Unicode characters as Rust does.
+  let remaining = limit || Infinity
+  if (limit && items.some((item) => !isMcpImage(item) && typeof item?.text !== 'string')) {
+    for (const item of items) {
+      if (typeof item?.text === 'string') remaining -= Array.from(item.text).length
+    }
+  }
+  let truncated = false
   for (const item of items) {
     if (isMcpImage(item)) {
       const image = mcpImage(item)
@@ -102,6 +130,23 @@ export function coworkMcpOutput(items: McpContentItem[]): ToolOutcome {
       else images.push({ dataUrl: image.url, name: `MCP ${images.length + 1}` })
     } else if (typeof item?.text === 'string') {
       text.push(item.text)
+    } else if (item && !truncated) {
+      const description = describeContent(item)
+      if (remaining === Infinity) {
+        text.push(description)
+        continue
+      }
+      let end = 0
+      for (const char of description) {
+        if (remaining <= 0) {
+          truncated = true
+          break
+        }
+        remaining--
+        end += char.length
+      }
+      if (end) text.push(description.slice(0, end))
+      if (truncated) text.push('[Additional MCP content truncated]')
     }
   }
   const output = text.join('\n')
