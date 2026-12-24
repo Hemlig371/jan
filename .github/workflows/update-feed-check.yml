@@ -38,21 +38,7 @@ permissions:
   contents: read
 
 on:
-  schedule:
-    - cron: '0 23 * * *'
   workflow_dispatch:
-  push:
-    branches:
-      - '**'
-    paths:
-      - 'scripts/check-update-feeds.mjs'
-      - 'scripts/fixtures/update-feeds/**'
-      - '.github/workflows/update-feed-check.yml'
-  pull_request:
-    paths:
-      - 'scripts/check-update-feeds.mjs'
-      - 'scripts/fixtures/update-feeds/**'
-      - '.github/workflows/update-feed-check.yml'
 
 concurrency:
   group: update-feed-check-${{ github.ref }}

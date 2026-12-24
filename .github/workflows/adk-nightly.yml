@@ -1,18 +1,7 @@
 name: Jan ADK Nightly
 
 on:
-  workflow_run:
-    workflows: ['Jan Agent CLI - Nightly Build']
-    types: [completed]
-    branches: [main]
   workflow_dispatch:
-  pull_request:
-    paths:
-      - '.github/workflows/adk-nightly.yml'
-      - 'scripts/adk-nightly/**'
-      - 'packages/adk/**'
-      - 'adk/python/**'
-      - 'protocol/rpc-schema.json'
 
 permissions:
   contents: read

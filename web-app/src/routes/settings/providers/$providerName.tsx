@@ -539,6 +539,9 @@ function ProviderDetail() {
         }))
       }
 
+      // Discard results if the provider was replaced or removed during the request.
+      if (getProviderByName(providerName) !== provider) return
+
       if (supportsRemoteCatalog(provider)) {
         const importedModels = provider.models.filter((m) => m.imported)
         const importedIds = new Set(importedModels.map((m) => m.id))
@@ -556,7 +559,6 @@ function ProviderDetail() {
           .map((m) => m.id)
         addDeletedModels(removedIds)
         updateProvider(providerName, {
-          ...provider,
           models: updatedModels,
         })
         toast.success(t('providers:models'), {
@@ -581,7 +583,6 @@ function ProviderDetail() {
       })
       if (modelsToAdd.length || existing.some((m, i) => m !== provider.models[i])) {
         updateProvider(providerName, {
-          ...provider,
           models: [...existing, ...modelsToAdd],
         })
       }
@@ -599,6 +600,7 @@ function ProviderDetail() {
         })
       }
     } catch (error) {
+      if (getProviderByName(providerName) !== provider) return
       console.error(
         t('providers:refreshModelsFailed', { provider: provider.provider }),
         error

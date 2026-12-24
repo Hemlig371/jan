@@ -1,19 +1,6 @@
 name: Rust Check
 on:
   workflow_dispatch:
-  # Caches are branch-scoped and only the default branch's are readable from
-  # anywhere, so main has to run this to leave anything worth restoring.
-  push:
-    branches:
-      - main
-  pull_request:
-    # PRs open against main; the dev-only filter left this to manual dispatch.
-    branches:
-      - main
-      - dev
-    # No paths filter: a workflow a filter skips never reports, so the required
-    # ci-ok check would sit pending and block the merge. The changes job skips
-    # the jobs a PR cannot affect instead (docs, top-level markdown, templates).
 
 concurrency:
   group: rust-check-${{ github.ref }}

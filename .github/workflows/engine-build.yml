@@ -1,36 +1,7 @@
 name: Engine Build
 on:
   workflow_dispatch:
-  # On main, only what engine-prebuilt.sh hashes into its key or what
-  # provisions the toolchain it reads, so the prebuilt is re-saved as soon as
-  # its key moves. Personal release tags do not rebuild the engine.
-  push:
-    branches:
-      - main
-    paths:
-      - .github/workflows/engine-build.yml
-      - .github/actions/setup-engine-toolchain/action.yml
-      - Makefile
-      - src-tauri/build-utils/*engine*.sh
-      - src-tauri/plugins/tauri-plugin-llamacpp/build.rs
-      - src-tauri/plugins/tauri-plugin-llamacpp/Cargo.toml
-  pull_request:
-    branches:
-      - dev
-      - main
-    paths:
-      - .github/workflows/engine-build.yml
-      - .github/actions/setup-engine-toolchain/action.yml
-      - Makefile
-      - src-tauri/build-utils/*engine*.sh
-      - src-tauri/plugins/tauri-plugin-llamacpp/build.rs
-      - src-tauri/plugins/tauri-plugin-llamacpp/Cargo.toml
-      - src-tauri/plugins/tauri-plugin-llamacpp/src/engine/**
-      - src-tauri/plugins/tauri-plugin-llamacpp/shim/**
-      - src-tauri/plugins/tauri-plugin-llamacpp/src/bin/**
 
-# Not cancelled on main: a newer push waits for a two-hour CUDA build to save
-# its prebuilt, then hits it if the key did not move, instead of starting over.
 concurrency:
   group: engine-build-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}

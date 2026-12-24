@@ -676,6 +676,33 @@ describe('ProviderDetail route', () => {
   })
 
   describe('Refresh models', () => {
+    it('ignores a catalog response after the provider endpoint changes', async () => {
+      let resolve!: (response: Response) => void
+      const pending = new Promise<Response>((done) => {
+        resolve = done
+      })
+      const fetcher = vi.fn(() => pending)
+      h.providersSvc.fetch = vi.fn(() => fetcher)
+      renderComponent()
+      const addModel = screen.getByTestId('add-model')
+      const refreshBtn = addModel.parentElement?.querySelector('button') as HTMLButtonElement
+      fireEvent.click(refreshBtn)
+      await waitFor(() => expect(fetcher).toHaveBeenCalled())
+
+      h.providerMap.openai = {
+        ...h.openaiProvider,
+        base_url: 'https://other.example/v1',
+      }
+      await act(async () => {
+        resolve(new Response(JSON.stringify({ data: [{ id: 'old-model', created: 1 }] })))
+        await pending
+      })
+      expect(h.modelProviderStore.addDeletedModels).not.toHaveBeenCalled()
+      expect(h.updateProvider).not.toHaveBeenCalled()
+      expect(h.toastSuccess).not.toHaveBeenCalled()
+      expect(h.toastError).not.toHaveBeenCalled()
+    })
+
     it('refreshing adds newly fetched models and toasts success', async () => {
       h.providersSvc.fetch = vi.fn(() =>
         vi.fn().mockResolvedValue(
@@ -702,11 +729,11 @@ describe('ProviderDetail route', () => {
       })
       expect(h.updateProvider).toHaveBeenCalledWith(
         'openai',
-        expect.objectContaining({
+        {
           models: expect.arrayContaining([
             expect.objectContaining({ id: 'gpt-5' }),
           ]),
-        })
+        }
       )
     })
 

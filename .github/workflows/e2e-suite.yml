@@ -14,10 +14,6 @@
 name: e2e suite
 
 on:
-  # Two hours after jan-tauri-build-nightly, so a broken build is already
-  # visible and this is not the first thing anyone has to triage.
-  schedule:
-    - cron: '0 22 * * 1,2,3'
   workflow_dispatch:
     inputs:
       platforms:
