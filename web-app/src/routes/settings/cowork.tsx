@@ -342,7 +342,7 @@ function CoworkSettingsContent() {
               )}
             </Card>
 
-            <Card header={<h1 className="text-foreground font-studio font-medium text-base mb-2">{t('settings:cowork.prompts')}</h1>}>
+            <Card header={<h1 className="text-foreground font-sans font-medium text-base mb-2">{t('settings:cowork.prompts')}</h1>}>
               {prompts.map((prompt) => (
                 <CardItem
                   key={prompt.name}

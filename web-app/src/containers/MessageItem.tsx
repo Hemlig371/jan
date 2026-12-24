@@ -83,6 +83,7 @@ export type MessageItemProps = {
   /** Suppress the per-message action buttons (regenerate/continue/edit/...),
    * e.g. while a continue is pending and re-running would be ambiguous. */
   hideActions?: boolean
+  footerAction?: React.ReactNode
   highlightedPrefix?: string | null
   /** The thread the message belongs to; extension message actions need it. */
   threadId?: string
@@ -105,6 +106,7 @@ export const MessageItem = memo(
     status,
     isAnimating,
     hideActions,
+    footerAction,
     reasoningContainerRef,
     isReasoningAtBottom,
     onReasoningScroll,
@@ -952,6 +954,7 @@ export const MessageItem = memo(
               )}
               <TokenSpeedIndicator streaming={isStreaming} metadata={metadata} />
             </div>
+            {footerAction}
           </div>
         )}
 
@@ -987,6 +990,7 @@ export const MessageItem = memo(
       prevProps.isFirstMessage === nextProps.isFirstMessage &&
       prevProps.isLastMessage === nextProps.isLastMessage &&
       prevProps.status === nextProps.status &&
+      prevProps.footerAction === nextProps.footerAction &&
       prevProps.hideActions === nextProps.hideActions &&
       prevProps.threadId === nextProps.threadId &&
       prevProps.versionInfo?.index === nextProps.versionInfo?.index &&

@@ -33,7 +33,7 @@ export function CoworkChangesChip({
   const deletions = files.reduce((sum, file) => sum + file.deletions, 0)
 
   return (
-    <Tooltip>
+    <Tooltip delayDuration={2000}>
       <TooltipTrigger asChild>
         <Button
           variant="ghost"

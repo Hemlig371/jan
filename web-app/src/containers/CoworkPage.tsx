@@ -433,6 +433,21 @@ export function CoworkPage() {
     [session?.turns, committedMessages, session?.subagents]
   )
   const diffAnswer = rail?.kind === 'diff' ? rail.answerId : undefined
+  // Keep the footer slot stable while live tokens update the page.
+  const answerChanges = useMemo(() => {
+    const chips = new Map<string, React.ReactNode>()
+    for (const [id, { files }] of answers) {
+      if (!files.length) continue
+      chips.set(id, (
+        <CoworkChangesChip
+          files={files}
+          open={diffAnswer === id}
+          onToggle={() => setRail(diffAnswer === id ? null : { kind: 'diff', answerId: id })}
+        />
+      ))
+    }
+    return chips
+  }, [answers, diffAnswer])
   const fileDiffs = useMemo(
     () => collectCodeFileDiffs(displayedTurns, subagents),
     [displayedTurns, subagents]
@@ -1769,18 +1784,8 @@ export function CoworkPage() {
                               )
                             : null
                         }
+                        footerAction={i < liveStartIdx ? answerChanges.get(message.id) : undefined}
                       />
-                      {i < liveStartIdx && answers.has(message.id) && (
-                        <CoworkChangesChip
-                          files={answers.get(message.id)!.files}
-                          open={diffAnswer === message.id}
-                          onToggle={() =>
-                            setRail(diffAnswer === message.id
-                              ? null
-                              : { kind: 'diff', answerId: message.id })
-                          }
-                        />
-                      )}
                       {/* Derived from the message's own write parts, so nothing
                         shared with the chat surface needs to know artifacts
                         exist. Held back for the whole live tail: a card mid-run
