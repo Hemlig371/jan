@@ -1,6 +1,16 @@
 name: Jan Personal macOS (Apple Silicon)
 on:
   workflow_dispatch:
+    inputs:
+      runner:
+        description: macOS runner (Apple Silicon)
+        type: choice
+        required: true
+        default: macos-15
+        options:
+          - macos-15
+          - macos-latest
+          - macos-26
 
 permissions:
   contents: read
@@ -10,6 +20,7 @@ jobs:
     if: github.ref == 'refs/heads/personal'
     uses: ./.github/workflows/template-tauri-build-macos-external.yml
     with:
+      runner: ${{ inputs.runner }}
       ref: ${{ github.sha }}
       new_version: '0.9.3-1'
       channel: nightly
