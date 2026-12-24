@@ -953,8 +953,8 @@ export const MessageItem = memo(
                 </time>
               )}
               <TokenSpeedIndicator streaming={isStreaming} metadata={metadata} />
+              {footerAction}
             </div>
-            {footerAction}
           </div>
         )}
 
