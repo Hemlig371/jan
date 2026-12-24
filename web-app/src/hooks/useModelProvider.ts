@@ -236,11 +236,21 @@ export const useModelProvider = create<ModelProviderState>()(
         }),
       updateProvider: (providerName, data) => {
         set((state) => {
+          const current = state.providers.find((p) => p.provider === providerName)
+          const models =
+            current && 'base_url' in data && data.base_url !== current.base_url
+              ? (data.models ?? current.models).map((model) =>
+                  model.reportedContextWindow === undefined
+                    ? model
+                    : { ...model, reportedContextWindow: undefined }
+                )
+              : data.models
           const providers = state.providers.map((provider) => {
             if (provider.provider === providerName) {
               return {
                 ...provider,
                 ...data,
+                models: models ?? provider.models,
               }
             }
             return provider
@@ -250,10 +260,10 @@ export const useModelProvider = create<ModelProviderState>()(
           if (
             selectedModel &&
             state.selectedProvider === providerName &&
-            Array.isArray(data.models)
+            models
           ) {
             selectedModel =
-              data.models.find((model) => model.id === selectedModel?.id) ?? null
+              models.find((model) => model.id === selectedModel?.id) ?? null
           }
 
           return {

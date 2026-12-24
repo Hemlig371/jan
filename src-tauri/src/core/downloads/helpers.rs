@@ -423,7 +423,10 @@ pub async fn _download_files_internal(
     let mut file_sizes: HashMap<String, u64> = HashMap::new();
     for item in items.iter() {
         let client = _get_client_for_item(item, &header_map).map_err(err_to_string)?;
-        let size = _get_file_size(&client, &item.url).await;
+        let size = cancel_token
+            .run_until_cancelled(_get_file_size(&client, &item.url))
+            .await
+            .ok_or("Download cancelled")?;
         file_sizes.insert(item.url.clone(), size);
     }
 
@@ -437,6 +440,11 @@ pub async fn _download_files_internal(
 
     // save file under Jan data folder
     let jan_data_folder = get_jan_data_folder_path(app.clone());
+    // Resolve every destination before spawning any writers.
+    let paths = items
+        .iter()
+        .map(|item| resolve_path_within_jan_data_folder(&jan_data_folder, &item.save_path))
+        .collect::<Result<Vec<_>, _>>()?;
 
     // The files of one task succeed or fail together, so the first failure
     // stops the rest. A child of `cancel_token`, so the user's own pause or
@@ -451,10 +459,7 @@ pub async fn _download_files_internal(
     // Collect download tasks for parallel execution
     let mut download_tasks = Vec::new();
 
-    for (index, item) in items.iter().enumerate() {
-        let (canonical_data, save_path) =
-            resolve_path_within_jan_data_folder(&jan_data_folder, &item.save_path)?;
-
+    for (index, (item, (canonical_data, save_path))) in items.iter().zip(paths).enumerate() {
         // Spawn download task for each file
         let item_clone = item.clone();
         let app_clone = app.clone();
@@ -674,9 +679,19 @@ async fn download_single_file(
     let mut download_delta = 0u64;
     let mut initial_progress = 0u64;
 
+    let start_download = async {
+        cancel_token
+            .run_until_cancelled(_get_maybe_resume_with_fallback(&client, &item.url, 0))
+            .await
+            .ok_or("Download cancelled")?
+    };
     let (resp, actual_url) = if should_resume {
         let downloaded_size = tmp_save_path.metadata().map_err(err_to_string)?.len();
-        match _get_maybe_resume(&client, &item.url, downloaded_size).await {
+        match cancel_token
+            .run_until_cancelled(_get_maybe_resume(&client, &item.url, downloaded_size))
+            .await
+            .ok_or("Download cancelled")?
+        {
             Ok(resp) => {
                 log::info!(
                     "Resume download: {}, already downloaded {} bytes",
@@ -707,12 +722,12 @@ async fn download_single_file(
                 // fallback to normal download with proxy support
                 log::warn!("Failed to resume download: {e}");
                 should_resume = false;
-                _get_maybe_resume_with_fallback(&client, &item.url, 0).await?
+                start_download.await?
             }
         }
     } else {
         // Use mirror fallback for new downloads
-        _get_maybe_resume_with_fallback(&client, &item.url, 0).await?
+        start_download.await?
     };
 
     // Log which URL is being used for download

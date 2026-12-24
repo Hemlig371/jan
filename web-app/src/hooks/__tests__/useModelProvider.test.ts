@@ -51,6 +51,23 @@ describe('useModelProvider - displayName functionality', () => {
     })
   })
 
+  it('clears only reported context windows when the endpoint changes', () => {
+    const model = { id: 'm', name: 'Custom', reportedContextWindow: 8192 }
+    const provider = {
+      provider: 'custom', active: true, settings: [], base_url: 'https://a.example', models: [model],
+    }
+    useModelProvider.setState({
+      providers: [provider], selectedProvider: provider.provider, selectedModel: model,
+    })
+    const { updateProvider } = useModelProvider.getState()
+    updateProvider('custom', { base_url: provider.base_url })
+    expect(useModelProvider.getState().selectedModel?.reportedContextWindow).toBe(8192)
+    updateProvider('custom', { base_url: 'https://b.example' })
+    const { providers, selectedModel } = useModelProvider.getState()
+    expect(providers[0].models[0].reportedContextWindow).toBeUndefined()
+    expect(selectedModel).toEqual({ id: 'm', name: 'Custom' })
+  })
+
   it('should handle models without displayName property', () => {
     const { result } = renderHook(() => useModelProvider())
 

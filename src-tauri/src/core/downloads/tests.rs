@@ -883,3 +883,39 @@ async fn cancel_stops_a_download_whose_connection_has_stalled() {
 
     let _ = std::fs::remove_dir_all(&data_dir);
 }
+
+#[tokio::test]
+async fn cancel_during_response_headers() {
+    use std::time::Duration;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    let server = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/model", server.local_addr().unwrap());
+    let app = tauri::test::mock_app();
+    let token = tokio_util::sync::CancellationToken::new();
+    let items = [local_item(url, "headers/model.gguf")];
+    let headers = HashMap::new();
+    let download = _download_files_internal(
+        app.handle().clone(), &items, &headers, "headers", true, token.clone(),
+    );
+    let cancel = async {
+        // Answer HEAD, then leave the GET connection open without a response.
+        let (mut head, _) = server.accept().await.unwrap();
+        let mut buf = [0; 5];
+        head.read_exact(&mut buf[..5]).await.unwrap();
+        assert_eq!(&buf[..5], b"HEAD ");
+        head.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 42\r\nConnection: close\r\n\r\n")
+            .await.unwrap();
+        let (mut get, _) = server.accept().await.unwrap();
+        get.read_exact(&mut buf[..4]).await.unwrap();
+        assert_eq!(&buf[..4], b"GET ");
+        token.cancel();
+        get
+    };
+    let (result, _get) = tokio::time::timeout(Duration::from_secs(10), async {
+        tokio::join!(download, cancel)
+    }).await.expect("cancel must interrupt a pending GET");
+    assert_eq!(result.unwrap_err(), "Download cancelled");
+    let dir = crate::core::app::commands::get_jan_data_folder_path(app.handle().clone());
+    let _ = std::fs::remove_dir_all(dir.join("headers"));
+}
