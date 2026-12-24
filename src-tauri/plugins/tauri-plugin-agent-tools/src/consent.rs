@@ -338,6 +338,17 @@ impl ConsentStore {
             GrantKind::Tool => inner.saved.tools.remove(name),
         };
         if removed {
+            // Invalidate matching MCP calls until consume takes ownership.
+            // Independent saved grants and thread permissions remain intact.
+            let keep = |r: &ConsentRequest| {
+                r.origin != ToolOrigin::Mcp || match kind {
+                    GrantKind::Server => r.server.as_deref() != Some(name),
+                    GrantKind::Tool => grant_key(&r.tool, r.server.as_deref(), r.origin) != name,
+                    GrantKind::Folder => true,
+                }
+            };
+            inner.asked.retain(|_, r| keep(r));
+            inner.authorized.retain(|_, r| keep(r));
             self.persist(&inner.saved);
         }
         removed
@@ -444,6 +455,41 @@ mod tests {
         assert_eq!(s.child_mcp(r.clone(), false), Verdict::Allowed);
         assert!(s.revoke(GrantKind::Server, "db"));
         assert_eq!(s.child_mcp(r, true), Verdict::Ask);
+    }
+
+    #[test]
+    fn revoking_a_server_cancels_pending_and_unused_mcp_calls() {
+        let s = ConsentStore::default();
+        let mcp = ToolOrigin::Mcp;
+        let call = |id| req("t", id, "read", Some("db"), mcp);
+        assert_eq!(s.request(call("parent")), Ok(Verdict::Ask));
+        assert!(s.answer("parent", ConsentAnswer::AllowAlways));
+        assert_eq!(s.child_mcp(call("child"), true), Verdict::Allowed);
+        let mut pending = call("pending");
+        pending.strict = true;
+        assert_eq!(s.request(pending), Ok(Verdict::Ask));
+        assert!(s.revoke(GrantKind::Server, "db"));
+        assert!(!s.answer("pending", ConsentAnswer::AllowOnce));
+        for id in ["parent", "child"] {
+            assert!(s.consume("t", id, "read", Some("db"), mcp).is_err());
+        }
+        assert_eq!(s.request(call("new")), Ok(Verdict::Ask));
+    }
+
+    #[test]
+    fn revoking_an_mcp_tool_only_invalidates_the_matching_tool_and_server() {
+        let s = ConsentStore::default();
+        let mcp = ToolOrigin::Mcp;
+        let calls = [("a", "read", "db"), ("b", "write", "db"), ("c", "read", "other")];
+        for (id, tool, server) in calls {
+            s.lock().saved.tools.insert(grant_key(tool, Some(server), mcp));
+            assert_eq!(s.request(req("t", id, tool, Some(server), mcp)), Ok(Verdict::Allowed));
+        }
+        assert!(!s.revoke(GrantKind::Tool, "mcp:unknown/read"));
+        assert!(s.revoke(GrantKind::Tool, "mcp:db/read"));
+        for (id, tool, server) in calls {
+            assert_eq!(s.consume("t", id, tool, Some(server), mcp).is_ok(), id != "a");
+        }
     }
 
     #[test]
