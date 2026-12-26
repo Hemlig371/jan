@@ -88,10 +88,11 @@ export const ThreadItem = memo(
 
     useEffect(() => {
       if (!needsMessages) return
-      const currentMessages = getMessages(thread.id)
+      const currentMessages = useMessages.getState().messages[thread.id]
 
-      // Initial load: no messages yet, fetch them
-      if (currentMessages.length === 0 && !messagesLoadedRef.current) {
+      // An empty array is a loaded thread, including after the last deletion.
+      if (currentMessages === undefined) {
+        if (messagesLoadedRef.current) return
         messagesLoadedRef.current = true
         serviceHub
           .messages()
@@ -100,8 +101,8 @@ export const ThreadItem = memo(
             // Deletion can finish while this sidebar read is in flight.
             if (!cowork && !useThreads.getState().threads[thread.id]) return
             // Opening the chat can populate the cache during this read.
-            const cached = getMessages(thread.id)
-            if (cached.length > 0) {
+            const cached = useMessages.getState().messages[thread.id]
+            if (cached !== undefined) {
               setLocalMessages(cached)
               messagesLengthRef.current = cached.length
               return
@@ -123,7 +124,7 @@ export const ThreadItem = memo(
         setLocalMessages(currentMessages)
         messagesLengthRef.current = currentMessages.length
       }
-    }, [needsMessages, thread.id, cowork, serviceHub, getMessages, setMessages])
+    }, [needsMessages, thread.id, cowork, serviceHub, setMessages])
 
     const lastUserMessageText = useMemo(() => {
       const userMessages = messages.filter((m) => m.role === 'user')

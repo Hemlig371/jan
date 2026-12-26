@@ -1,6 +1,7 @@
-import { describe, it, expect, vi } from 'vitest'
+import { afterEach, describe, it, expect, vi } from 'vitest'
 import { act, render, screen } from '@testing-library/react'
 import '@testing-library/jest-dom'
+import { useMessages } from '@/hooks/useMessages'
 import ThreadList from '../ThreadList'
 
 vi.mock('@tanstack/react-router', () => ({
@@ -25,7 +26,7 @@ vi.mock('@/i18n/react-i18next-compat', () => ({
 const history = vi.hoisted(() => {
   const fetchMessages = vi.fn().mockResolvedValue([])
   const hub = { messages: () => ({ fetchMessages }) }
-  return { fetchMessages, hub, getMessages: () => [], setMessages: vi.fn() }
+  return { fetchMessages, hub }
 })
 vi.mock('@/hooks/useServiceHub', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/hooks/useServiceHub')>()),
@@ -39,15 +40,6 @@ vi.mock('@/hooks/useThreads', () => ({
       renameThread: vi.fn(),
       updateThread: vi.fn(),
     }), { getState: () => ({ threads: { t1: { id: 't1' } } }) }),
-}))
-
-vi.mock('@/hooks/useMessages', () => ({
-  useMessages: (selector: any) =>
-    selector({
-      messages: {},
-      getMessages: history.getMessages,
-      setMessages: history.setMessages,
-    }),
 }))
 
 vi.mock('@/hooks/useThreadManagement', () => ({
@@ -93,6 +85,10 @@ const makeThread = (overrides: Partial<Thread> = {}): Thread =>
     metadata: {},
     ...overrides,
   }) as Thread
+
+afterEach(() => {
+  act(() => useMessages.getState().clearAllMessages())
+})
 
 const flushEffects = () => act(() => Promise.resolve())
 
