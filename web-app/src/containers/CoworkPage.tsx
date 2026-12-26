@@ -1236,7 +1236,10 @@ export function CoworkPage() {
   const sessionUnavailable = !!session?.unavailable
 
   // Only the model-facing messages change. Keep the visible turns intact.
+  const [compactingId, setCompactingId] = useState<string | null>(null)
+  const compacting = !!currentId && compactingId === currentId
   const handleCompact = async () => {
+    if (compacting || running) return
     const sid = session?.id
     const msgs = session?.messages ?? []
     if (!session || !sid || msgs.length === 0) {
@@ -1257,6 +1260,7 @@ export function CoworkPage() {
         state.sessions.find((s) => s.id === sid) === session &&
         !session.unavailable && !useCoworkRun.getState().runId[sid]
     }
+    setCompactingId(sid)
     try {
       if (!isCurrent()) throw new CompactError('stale')
       const result = await compactCowork(msgs, async () => {
@@ -1283,6 +1287,8 @@ export function CoworkPage() {
     } catch (e) {
       const reason = e instanceof CompactError ? e.reason : 'provider'
       toast.error(t(`common:compactError.${reason}`))
+    } finally {
+      setCompactingId((id) => id === sid ? null : id)
     }
   }
 
@@ -1800,16 +1806,16 @@ export function CoworkPage() {
                         ))}
                     </Fragment>
                   ))}
-                  {viewingRun && (
+                  {(viewingRun || compacting) && (
                     // Row wrapper as in the chat route: the transcript is a
                     // column flex, which stretches the indicator's own
                     // `inline-flex` box across the whole column.
                     <div className="flex flex-row items-center gap-2">
-                      {parked ? (
+                      {viewingRun && parked ? (
                         <CoworkParkedNotice watching={watchingCount} />
                       ) : (
                         <PromptProgress
-                          hideIdle={!awaitingModel}
+                          hideIdle={viewingRun && !awaitingModel}
                           stateKey={session?.id}
                         />
                       )}
@@ -1946,6 +1952,8 @@ export function CoworkPage() {
                   onStop={handleStop}
                   chatStatus={running ? 'streaming' : 'ready'}
                   tokenSource={tokenSource}
+                  onCompact={handleCompact}
+                  compactDisabled={running || compacting || !session?.messages.length}
                   surfaceControls={
                     <>
                       <CoworkPlanToggle

@@ -21,7 +21,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuSubContent,
 } from '@/components/ui/dropdown-menu'
-import { ArrowRight, PlusIcon, SlidersHorizontal, UserRound } from 'lucide-react'
+import { ArrowRight, Minimize2, PlusIcon, SlidersHorizontal, UserRound } from 'lucide-react'
 import {
   IconPhoto,
   IconMusic,
@@ -168,6 +168,8 @@ type ChatInputProps = {
    * spacing to the send button identical across surfaces.
    */
   tokenSource?: TokenUsageSource
+  onCompact?: () => void
+  compactDisabled?: boolean
   highlightedPrefix?: string | null
   /**
    * Extra entries for the + menu that the surface owns (workspace and project
@@ -217,6 +219,8 @@ const ChatInput = memo(function ChatInput({
   ownsToolSet = true,
   surfaceControls,
   tokenSource,
+  onCompact,
+  compactDisabled,
   highlightedPrefix,
   menuWorkspace,
   draftFolder,
@@ -2894,7 +2898,23 @@ const ChatInput = memo(function ChatInput({
       )}
 
       {tokenCounterVisible && (
-        <div className="w-full flex justify-end px-0.5">
+        <div className="w-full flex items-center justify-end gap-1 px-0.5">
+          {onCompact && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  className="rounded p-0.5 text-muted-foreground hover:text-foreground disabled:opacity-50"
+                  aria-label={t('common:compactContext')}
+                  disabled={compactDisabled}
+                  onClick={onCompact}
+                >
+                  <Minimize2 className="size-3.5" />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent>{t('common:compactContext')}</TooltipContent>
+            </Tooltip>
+          )}
           <TokenCounter messages={threadMessages || []} source={tokenSource} />
         </div>
       )}
