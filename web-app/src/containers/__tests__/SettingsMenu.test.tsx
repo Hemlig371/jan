@@ -108,7 +108,7 @@ describe('SettingsMenu', () => {
 
     expect(screen.getByText('common:general')).toBeInTheDocument()
     expect(screen.getByText('common:appearance')).toBeInTheDocument()
-    expect(screen.getByText('common:privacy')).toBeInTheDocument()
+    expect(!!screen.queryByText('common:privacy')).toBe(!JAN_PERSONAL)
   })
 
   it('renders core settings links', () => {
@@ -116,7 +116,7 @@ describe('SettingsMenu', () => {
     expect(screen.getByText('common:keyboardShortcuts')).toBeInTheDocument()
     expect(screen.getByText('common:assistants')).toBeInTheDocument()
     expect(screen.getByText('common:local_api_server')).toBeInTheDocument()
-    expect(screen.getByText('common:privacy')).toBeInTheDocument()
+    expect(!!screen.queryByText('common:privacy')).toBe(!JAN_PERSONAL)
   })
 
   it('lists the Agent settings entry where Cowork ships', () => {
@@ -142,7 +142,7 @@ describe('SettingsMenu', () => {
   it('renders integrations links', () => {
     render(<SettingsMenu />)
     expect(screen.getByText('common:mcp-servers')).toBeInTheDocument()
-    expect(screen.getByText('common:claude_code')).toBeInTheDocument()
+    expect(!!screen.queryByText('common:claude_code')).toBe(!JAN_PERSONAL)
   })
 
   it('shows provider expansion chevron when providers are active', () => {

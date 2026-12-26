@@ -236,13 +236,13 @@ const SettingsMenu = () => {
       route: route.settings.mcp_servers,
       icon: IconTopologyStar3,
     },
-    {
+    ...(!JAN_PERSONAL ? [{
       title: 'common:claude_code',
       route: route.settings.claude_code,
       icon: ({ size, className }: { size?: number; className?: string }) => (
         <img src="/images/code-claude.svg" width={size} height={size} className={cn(className, 'dark:invert opacity-60')} />
       ),
-    },
+    }] : []),
   ]
 
   return (

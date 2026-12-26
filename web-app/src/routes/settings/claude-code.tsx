@@ -1,4 +1,4 @@
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, redirect } from '@tanstack/react-router'
 import { route } from '@/constants/routes'
 import HeaderPage from '@/containers/HeaderPage'
 import SettingsMenu from '@/containers/SettingsMenu'
@@ -32,6 +32,9 @@ import { formatBytes, getModelDisplayName, isLocalProvider } from '@/lib/utils'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const Route = createFileRoute(route.settings.claude_code as any)({
+  beforeLoad: () => {
+    if (JAN_PERSONAL) throw redirect({ to: route.settings.general, replace: true })
+  },
   component: ClaudeCodeIntegration,
 })
 
