@@ -1,3 +1,4 @@
+import { ExportConversationItem } from '@/containers/ExportConversationItem'
 import { memo, useCallback, useMemo, useState } from 'react'
 import { useNavigate, useParams } from '@tanstack/react-router'
 import { Loader2, MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
@@ -123,6 +124,7 @@ const CoworkRow = memo(function CoworkRow({
               <span>{t('common:rename')}</span>
             </DropdownMenuItem>
           )}
+          {!unavailable && <ExportConversationItem id={id} title={title} cowork />}
           {/* A move persists through the session as a rename does, so an
               unavailable one is refused the same way. */}
           {!unavailable && (

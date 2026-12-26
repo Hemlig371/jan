@@ -352,3 +352,33 @@ pub async fn save_dialog(options: Option<DialogOpenOptions>) -> Result<Option<St
     let result = dialog.save_file().await;
     Ok(result.map(|file| file.path().to_string_lossy().to_string()))
 }
+
+/// Only the native picker can select the output path. Never grant the
+/// renderer write access to an arbitrary directory for a one-off export.
+#[tauri::command]
+pub async fn export_conversation(title: String, markdown: String) -> Result<(), String> {
+    let name: String = title
+        .chars()
+        .take(100)
+        .map(|c| {
+            if c.is_control() || r#"<>:"/\|?*"#.contains(c) {
+                '_'
+            } else {
+                c
+            }
+        })
+        .collect();
+    let stem = name.trim_matches([' ', '.']);
+    let stem = if stem.is_empty() { "Chat" } else { stem };
+    if let Some(file) = AsyncFileDialog::new()
+        .set_file_name(format!("{stem}.md"))
+        .add_filter("Markdown", &["md"])
+        .save_file()
+        .await
+    {
+        file.write(markdown.as_bytes())
+            .await
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}

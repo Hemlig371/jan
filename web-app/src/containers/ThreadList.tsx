@@ -1,3 +1,4 @@
+import { ExportConversationItem } from '@/containers/ExportConversationItem'
 import { Loader2, MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
 import { useThreads } from '@/hooks/useThreads'
 import { useCoworkSessions } from '@/hooks/useCoworkSessions'
@@ -59,6 +60,7 @@ export const ThreadItem = memo(
     isMobile: boolean
     currentProjectId?: string
   }) => {
+    const cowork = isCoworkThread(thread)
     const deleteThread = useThreads((state) => state.deleteThread)
     const renameThread = useThreads((state) => state.renameThread)
     const { t } = useTranslation()
@@ -91,7 +93,7 @@ export const ThreadItem = memo(
           .fetchMessages(thread.id)
           .then((fetchedMessages) => {
             // Deletion can finish while this sidebar read is in flight.
-            if (!isCoworkThread(thread) && !useThreads.getState().threads[thread.id]) return
+            if (!cowork && !useThreads.getState().threads[thread.id]) return
             // Only overwrite if the disk actually has content. A brand-new
             // thread starts empty on disk, and racing this against the
             // optimistic addMessage write was wiping the user message.
@@ -112,7 +114,7 @@ export const ThreadItem = memo(
         setLocalMessages(currentMessages)
         messagesLengthRef.current = currentMessages.length
       }
-    }, [thread.id, serviceHub, getMessages, setMessages])
+    }, [thread.id, cowork, serviceHub, getMessages, setMessages])
 
     const lastUserMessageText = useMemo(() => {
       const userMessages = messages.filter((m) => m.role === 'user')
@@ -144,7 +146,7 @@ export const ThreadItem = memo(
     const isSelected = currentThreadId === thread.id
     const onRename = (threadId: string, title: string) => {
       // A live Cowork session owns its title; the mirrored thread follows it.
-      if (isCoworkThread(thread) && hasCoworkSession(threadId)) {
+      if (cowork && hasCoworkSession(threadId)) {
         useCoworkSessions.getState().setTitle(threadId, title)
       } else {
         renameThread(threadId, title)
@@ -207,6 +209,7 @@ export const ThreadItem = memo(
               <Pencil className="size-4" />
               <span>{t('common:rename')}</span>
             </DropdownMenuItem>
+            <ExportConversationItem id={thread.id} title={plainTitleForRename} cowork={cowork} />
             <ThreadProjectMenuItems
               threadId={thread.id}
               project={thread.metadata?.project}

@@ -1,4 +1,11 @@
 {
+  "markdownExport": {
+    "action": "Экспортировать в Markdown",
+    "user": "Пользователь",
+    "assistant": "Ассистент",
+    "empty": "Нет сообщений для экспорта",
+    "error": "Не удалось экспортировать диалог"
+  },
   "compactSession": "Сессия",
   "compactContext": "Сжать контекст",
   "compactError": {

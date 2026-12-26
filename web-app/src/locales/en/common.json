@@ -1,4 +1,11 @@
 {
+  "markdownExport": {
+    "action": "Export to Markdown",
+    "user": "User",
+    "assistant": "Assistant",
+    "empty": "No messages to export",
+    "error": "Could not export conversation"
+  },
   "compactSession": "Session",
   "compactContext": "Compact context",
   "compactError": {
