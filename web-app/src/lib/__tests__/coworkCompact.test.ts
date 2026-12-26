@@ -181,6 +181,25 @@ describe('manual Cowork compact', () => {
       expect(messages).toEqual(history())
     })
 
+  it.each([
+    '<｜DSML｜function_calls>\n<｜DSML｜invoke name="read">',
+    '  <|DSML|invoke name="write">',
+    '<tool_call>{"name":"todo"}</tool_call>',
+    '<think>still thinking</think>',
+    '<think>unfinished',
+  ])('refuses control output without replacing the history: %s', async (text) => {
+    const messages = history()
+    await expect(compactCowork(messages, prepare(mock(text)), current))
+      .rejects.toThrow('invalid')
+    expect(messages).toEqual(history())
+  })
+
+  it('allows tool syntax quoted in Markdown', async () => {
+    const text = 'Reviewed <tool_call> syntax.\n\n```xml\n<｜DSML｜function_calls>\n```'
+    expect(compactSummary(await compactCowork(history(), prepare(mock(text)), current)))
+      .toBe(text)
+  })
+
   it('rejects a stale session after generation', async () => {
     const valid = vi.fn().mockReturnValueOnce(true).mockReturnValue(false)
     await expect(compactCowork(history(), prepare(mock()), valid)).rejects.toThrow('stale')

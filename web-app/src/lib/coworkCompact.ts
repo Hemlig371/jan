@@ -51,8 +51,17 @@ async function compactHistory(source: UIMessage[]) {
   return converted
 }
 
+// Reject a response shaped like a tool request. A summary can legitimately
+// quote the same tags in prose or in a fenced example.
+function isControlOutput(text: string) {
+  const body = text.trim().replace(/^<think>[\s\S]*?<\/think>\s*/i, '')
+  return !body || /^<think>(?![\s\S]*<\/think>)/i.test(body) ||
+    /^<(?:[｜|]DSML[｜|](?:function_calls|invoke)|tool_calls?|function_calls?|invoke)(?:\s|>|$)/i.test(body) ||
+    /^<\|tool_calls_section_begin\|>/.test(body)
+}
+
 export class CompactError extends Error {
-  constructor(readonly reason: 'unknown' | 'budget' | 'incomplete' | 'stale') {
+  constructor(readonly reason: 'unknown' | 'budget' | 'incomplete' | 'invalid' | 'stale') {
     super(reason)
   }
 }
@@ -133,11 +142,12 @@ export async function compactCowork(
     throw new CompactError('budget')
   }
   if (!isCurrent()) throw new CompactError('stale')
-  const { text, finishReason, usage } = await generateText({
+  const { text, finishReason, usage, toolCalls } = await generateText({
     model, system: render(maxOutputTokens), messages: history, maxOutputTokens, maxRetries: 0,
   })
   if (!isCurrent()) throw new CompactError('stale')
   if (finishReason !== 'stop' || !text.trim()) throw new CompactError('incomplete')
+  if (toolCalls.length || isControlOutput(text)) throw new CompactError('invalid')
   const summary: UIMessage = {
     id: `compact-summary-${Date.now()}`,
     role: 'system',

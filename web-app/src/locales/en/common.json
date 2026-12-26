@@ -1,6 +1,7 @@
 {
   "compactSession": "Session",
   "compactError": {
+    "invalid": "The model returned control markup or a tool call instead of a summary. The original context was preserved.",
     "unknown": "Compaction failed. The model context window is unknown. The original context was not replaced.",
     "budget": "Compaction failed. The history or summary exceeds the available budget. The original context was not replaced.",
     "incomplete": "Compaction failed. The summary was empty or incomplete. The original context was not replaced.",
