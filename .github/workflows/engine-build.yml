@@ -102,7 +102,7 @@ jobs:
           docker-images: true
 
       # Hosted images have no make, and the self-hosted ones have Git for
-      # Windows off PATH; every later step (dtolnay's included) is bash, and
+      # Windows off PATH; later steps use bash, and
       # make runs recipes like `mkdir -p` through Git's usr\bin coreutils.
       - name: Provision Git Bash and make on Windows
         if: runner.os == 'Windows'
@@ -121,7 +121,14 @@ jobs:
             Add-Content $env:GITHUB_PATH 'C:\ProgramData\chocolatey\bin'
           }
 
-      - uses: dtolnay/rust-toolchain@stable
+      - name: Install the repository's Rust toolchain for the host
+        shell: bash
+        run: |
+          channel=$(sed -n 's/^channel = "\([^"]*\)".*/\1/p' rust-toolchain.toml)
+          test -n "$channel" || { echo "::error::Missing Rust channel"; exit 1; }
+          rustup toolchain install "$channel" --profile minimal --no-self-update
+          echo "RUSTUP_TOOLCHAIN=$channel" >> "$GITHUB_ENV"
+          rustc "+$channel" --version
 
       # The plugin depends on tauri, so building its binary needs the GUI
       # headers even though the worker itself has no window. Idempotent, and
