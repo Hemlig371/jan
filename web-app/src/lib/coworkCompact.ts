@@ -54,7 +54,7 @@ async function compactHistory(source: UIMessage[]) {
 // Reject a response shaped like a tool request. A summary can legitimately
 // quote the same tags in prose or in a fenced example.
 function isControlOutput(text: string) {
-  const body = text.trim().replace(/^<think>[\s\S]*?<\/think>\s*/i, '')
+  const body = text.trim().replace(/^(?:<think>[\s\S]*?<\/think>\s*)+/i, '')
   return !body || /^<think>(?![\s\S]*<\/think>)/i.test(body) ||
     /^<(?:[｜|]DSML[｜|](?:function_calls|invoke)|tool_calls?|function_calls?|invoke)(?:\s|>|$)/i.test(body) ||
     /^<\|tool_calls_section_begin\|>/.test(body)

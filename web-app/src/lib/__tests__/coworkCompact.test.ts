@@ -187,6 +187,8 @@ describe('manual Cowork compact', () => {
     '<tool_call>{"name":"todo"}</tool_call>',
     '<think>still thinking</think>',
     '<think>unfinished',
+    '<think>A</think>\n<think>B</think>',
+    '<think>A</think><think>B</think><tool_call>oops</tool_call>',
   ])('refuses control output without replacing the history: %s', async (text) => {
     const messages = history()
     await expect(compactCowork(messages, prepare(mock(text)), current))

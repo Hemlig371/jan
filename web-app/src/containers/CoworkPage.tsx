@@ -1246,8 +1246,10 @@ export function CoworkPage() {
   const sessionUnavailable = !!session?.unavailable
 
   // Only the model-facing messages change. Keep the visible turns intact.
-  const [compactingId, setCompactingId] = useState<string | null>(null)
-  const compacting = !!currentId && compactingId === currentId
+  // Guard same-tick submissions too, before React publishes the next render.
+  const pendingCompacts = useRef(new Set<string>())
+  const [compactingIds, setCompactingIds] = useState<ReadonlySet<string>>(new Set())
+  const compacting = !!currentId && compactingIds.has(currentId)
   const handleCompact = async () => {
     if (compacting || running) return
     const sid = session?.id
@@ -1270,7 +1272,9 @@ export function CoworkPage() {
         state.sessions.find((s) => s.id === sid) === session &&
         !session.unavailable && !useCoworkRun.getState().runId[sid]
     }
-    setCompactingId(sid)
+    if (pendingCompacts.current.has(sid)) return
+    pendingCompacts.current.add(sid)
+    setCompactingIds(new Set(pendingCompacts.current))
     try {
       if (!isCurrent()) throw new CompactError('stale')
       const result = await compactCowork(msgs, async () => {
@@ -1298,7 +1302,8 @@ export function CoworkPage() {
       const reason = e instanceof CompactError ? e.reason : 'provider'
       toast.error(t(`common:compactError.${reason}`))
     } finally {
-      setCompactingId((id) => id === sid ? null : id)
+      pendingCompacts.current.delete(sid)
+      setCompactingIds(new Set(pendingCompacts.current))
     }
   }
 
