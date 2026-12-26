@@ -55,7 +55,11 @@ jobs:
           #                        windows-2022 (VS 2022) could build it if needed
           #   windows-x64-rocm     no Windows HIP SDK image; ROCm on Windows is
           #                        an installer run, not an apt line
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
+          # Personal builds only the Windows worker, directly from the pinned source.
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] && [ "$GITHUB_REF" = "refs/heads/personal" ]; then
+            selected=$(jq -ce '[.[] | select(.name == "windows-x64-cuda13")] | select(length == 1)' <<< "$full")
+            echo "include=$selected" >> "$GITHUB_OUTPUT"
+          elif [ "${{ github.event_name }}" = "pull_request" ]; then
             echo "include=$(echo "$pr" | jq -c .)" >> "$GITHUB_OUTPUT"
           elif [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/main" ]; then
             echo "include=$(echo "$main" | jq -c .)" >> "$GITHUB_OUTPUT"
@@ -154,7 +158,7 @@ jobs:
           ROCM_VERSION: '7.2.1'
 
       - name: Set up the llama.cpp engine toolchain
-        uses: $/.github/actions/setup-engine-toolchain
+        uses: ./.github/actions/setup-engine-toolchain
         with:
           variant: ${{ matrix.variant }}
 
@@ -225,6 +229,11 @@ jobs:
             bin="$bin.exe"
           fi
           ls -l src-tauri/resources/bin
+          if [ "$GITHUB_REF" = "refs/heads/personal" ] && [ "$RUNNER_OS" = "Windows" ]; then
+            for dll in ggml-cuda.dll ggml-vulkan.dll; do
+              test -s "src-tauri/resources/bin/$dll" || { echo "::error::Missing $dll"; exit 1; }
+            done
+          fi
           "./$bin" --version
           "./$bin" --list-devices || true
 
@@ -244,12 +253,24 @@ jobs:
           done
 
       - name: Upload the engine
+        id: engine_archive
         if: steps.engine_prebuilt.outputs.hit != 'true'
         uses: actions/upload-artifact@v4.6.2
         with:
           name: jan-llama-worker-${{ matrix.name }}
           path: src-tauri/resources/bin
           if-no-files-found: error
+
+      - name: Record Personal worker archive
+        if: github.ref == 'refs/heads/personal' && steps.engine_archive.outcome == 'success'
+        shell: bash
+        run: |
+          {
+            echo "### jan-llama-worker-${{ matrix.name }}.zip"
+            echo "- Jan: $GITHUB_SHA"
+            echo "- llama.cpp: $(git -C src-tauri/plugins/tauri-plugin-llamacpp/vendor/llama.cpp rev-parse HEAD)"
+            echo "- SHA-256: ${{ steps.engine_archive.outputs.artifact-digest }}"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload the engine build log
         if: failure()
