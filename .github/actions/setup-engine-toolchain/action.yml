@@ -179,7 +179,7 @@ runs:
         packages='
           cuda_nvcc cuda_crt libnvvm libnvptxcompiler libnvjitlink libnvfatbin
           cuda_cuobjdump cuda_nvdisasm cuda_nvprune cuda_cuxxfilt cuda_nvrtc
-          cuda_cudart libcublas cuda_cccl cuda_nvtx cuda_profiler_api
+          cuda_cudart libcublas cuda_cccl cuda_nvtx cuda_profiler_api cuda_nvml_dev
         '
         # These three ship inside cuda_nvcc before 12.8 and standalone after,
         # so their absence from a manifest is expected, not a broken list.
@@ -306,7 +306,7 @@ runs:
         echo "MSVC: $VCToolsVersion"
         probe=$(mktemp -d)
         trap 'rm -rf "$probe"' EXIT
-        printf '%s\n' '#if _MSC_VER != 1944' '#error Expected MSVC 14.44' '#endif' '__global__ void probe() {}' > "$probe/probe.cu"
+        printf '%s\n' '#if _MSC_VER != 1944' '#error Expected MSVC 14.44' '#endif' '#include <nvml.h>' '__global__ void probe() {}' > "$probe/probe.cu"
         (cd "$probe" && nvcc -c probe.cu -o probe.obj)
 
     # Inside a VS developer environment rustc takes link.exe from PATH, and make
