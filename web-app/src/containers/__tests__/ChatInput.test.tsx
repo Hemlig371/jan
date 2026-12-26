@@ -725,6 +725,18 @@ describe('ChatInput', () => {
       expect(screen.getByTestId('stub-token-counter')).toBeInTheDocument()
     })
 
+    it('invokes Compact from the counter row only when the surface provides it', () => {
+      promptState = 'hello'
+      const onCompact = vi.fn()
+      const view = renderInput({ onCompact })
+      const button = screen.getByRole('button', { name: 'common:compactContext' })
+      expect(button.parentElement).toContainElement(screen.getByTestId('stub-token-counter'))
+      fireEvent.click(button)
+      expect(onCompact).toHaveBeenCalledOnce()
+      view.rerender(<ChatInput />)
+      expect(screen.queryByRole('button', { name: 'common:compactContext' })).toBeNull()
+    })
+
     it('renders for a remote provider (openai) with a selected model', () => {
       selectedProviderOverride = 'openai'
       appStateOverrides = { activeModels: [] }

@@ -69,12 +69,16 @@ vi.mock('@/lib/coworkTransport', () => ({
     }
     setConfig() {}
     unfreezeTools() {}
-    async refreshTools() {
-      if (backend.preparationError) throw new Error('Tool preparation failed')
-    }
+    async refreshTools() {}
   },
 }))
-vi.mock('@/lib/coworkEnv', () => ({ getCoworkEnvironment: async () => ({}) }))
+// Both builds prepare the environment. Personal defers MCP discovery to send.
+vi.mock('@/lib/coworkEnv', () => ({
+  getCoworkEnvironment: async () => {
+    if (backend.preparationError) throw new Error('Environment preparation failed')
+    return {}
+  },
+}))
 vi.mock('@/lib/coworkRunner', async (original) => ({
   ...(await original<typeof CoworkRunner>()),
   runTurn: async ({

@@ -10,6 +10,9 @@ vi.mock('@/hooks/useServiceHub', () => ({
     path: () => ({ sep: () => '/' }),
   }),
 }))
+vi.mock('@janhq/tauri-plugin-agent-tools-api', () => ({
+  consentRevoke: vi.fn(async () => true),
+}))
 vi.mock('../useMessages', () => ({ forgetMessageWrites: vi.fn() }))
 
 import { useThreads } from '../useThreads'
