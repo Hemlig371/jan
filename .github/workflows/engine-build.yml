@@ -1,6 +1,12 @@
 name: Engine Build
 on:
   workflow_dispatch:
+    inputs:
+      target:
+        description: Workers to build on personal
+        type: choice
+        default: both
+        options: [both, windows, macos]
 
 concurrency:
   group: engine-build-${{ github.ref }}
@@ -26,6 +32,8 @@ jobs:
       include: ${{ steps.select.outputs.include }}
     steps:
       - id: select
+        env:
+          PERSONAL_TARGET: ${{ inputs.target }}
         shell: bash
         run: |
           pr='[
@@ -55,9 +63,14 @@ jobs:
           #                        windows-2022 (VS 2022) could build it if needed
           #   windows-x64-rocm     no Windows HIP SDK image; ROCm on Windows is
           #                        an installer run, not an apt line
-          # Personal builds only the Windows worker, directly from the pinned source.
+          # Personal builds Windows and Apple Silicon workers, directly from the pinned source.
           if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] && [ "$GITHUB_REF" = "refs/heads/personal" ]; then
-            selected=$(jq -ce '[.[] | select(.name == "windows-x64-cuda13")] | select(length == 1)' <<< "$full")
+            selected=$(jq -ce --arg target "${PERSONAL_TARGET:-both}" '
+              [.[] | select(
+                (($target == "both" or $target == "windows") and .name == "windows-x64-cuda13") or
+                (($target == "both" or $target == "macos") and .name == "macos-arm64-metal")
+              )] | select(length == (if $target == "both" then 2 else 1 end))
+            ' <<< "$full")
             echo "include=$selected" >> "$GITHUB_OUTPUT"
           elif [ "${{ github.event_name }}" = "pull_request" ]; then
             echo "include=$(echo "$pr" | jq -c .)" >> "$GITHUB_OUTPUT"
@@ -164,6 +177,13 @@ jobs:
         env:
           ROCM_VERSION: '7.2.1'
 
+      - name: Check Apple Silicon and Metal toolchain
+        if: runner.os == 'macOS' && github.ref == 'refs/heads/personal'
+        shell: bash
+        run: |
+          test "$(uname -m)" = arm64
+          xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
+
       - name: Set up the llama.cpp engine toolchain
         uses: ./.github/actions/setup-engine-toolchain
         with:
@@ -252,6 +272,10 @@ jobs:
         run: |
           archs=$(lipo -archs src-tauri/resources/bin/jan-llama-worker)
           echo "jan-llama-worker: $archs"
+          if [ "$GITHUB_REF" = "refs/heads/personal" ]; then
+            lipo -verify_arch arm64 src-tauri/resources/bin/jan-llama-worker
+            exit 0
+          fi
           for want in x86_64 arm64; do
             case " $archs " in
               *" $want "*) ;;
