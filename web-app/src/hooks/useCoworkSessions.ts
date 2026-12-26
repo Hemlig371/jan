@@ -217,7 +217,7 @@ export const useCoworkSessions = create<CoworkSessionsState>()((set, get) => ({
     setProject: (id, project) =>
       set((s) => ({
         sessions: s.sessions.map((x) =>
-          x.id === id ? { ...x, project, updated: now() } : x
+          x.id === id ? { ...x, project } : x
         ),
       })),
 
@@ -259,7 +259,7 @@ export const useCoworkSessions = create<CoworkSessionsState>()((set, get) => ({
     setTitle: (id, title) =>
       set((s) => ({
         sessions: s.sessions.map((x) =>
-          x.id === id ? { ...x, title, updated: now() } : x
+          x.id === id ? { ...x, title } : x
         ),
       })),
 
@@ -267,7 +267,7 @@ export const useCoworkSessions = create<CoworkSessionsState>()((set, get) => ({
       set((s) => ({
         sessions: s.sessions.map((x) =>
           x.id === id && x.title === 'New session'
-            ? { ...x, title, updated: now() }
+            ? { ...x, title }
             : x
         ),
       })),
