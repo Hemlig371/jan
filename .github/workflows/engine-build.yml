@@ -9,7 +9,7 @@ on:
         options: [both, windows, macos]
 
 concurrency:
-  group: engine-build-${{ github.ref }}
+  group: engine-build-${{ github.ref }}-${{ inputs.target || 'all' }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
