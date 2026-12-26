@@ -538,6 +538,12 @@ namespace {
 jan_llama_engine * finish_start(std::unique_ptr<jan_llama_engine> engine,
                                 char * err, size_t err_len) {
     try {
+        // Mirror server_prepare_params before resolving auto parallelism or sizing the KV pool.
+        // server_context rejects encoder-decoder models with more than one slot.
+        if (engine->params.n_parallel != 1 && common_get_gguf_info(engine->params.model.path).is_enc_dec) {
+            engine->params.n_parallel = 1;
+        }
+
         // server_prepare_params (server.cpp), in llama-server's startup --
         // which neither entry point here goes through. n_parallel = -1 is the SERVER default, and
         // server_context loops `for (i = 0; i < n_parallel; i++)` to build its
