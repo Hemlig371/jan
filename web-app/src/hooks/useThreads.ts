@@ -621,12 +621,15 @@ export const useThreads = create<ThreadState>()((set, get) => ({
     })
   },
   setThreadFolder: async (threadId, folder) => {
-    const thread = get().threads[threadId]
+    let thread = get().threads[threadId]
     if (!thread) return
     if (JAN_PERSONAL && thread.metadata?.folder !== folder) {
       if (!await consentRevoke('folder', JSON.stringify([threadId, null]))) {
         throw new Error('Could not revoke folder permissions')
       }
+      // Revocation can outlive a rename, new message or deletion.
+      thread = get().threads[threadId]
+      if (!thread) return
     }
     const metadata = { ...thread.metadata }
     if (folder) {

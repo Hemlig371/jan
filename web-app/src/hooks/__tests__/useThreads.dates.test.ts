@@ -80,6 +80,17 @@ describe('useThreads dates', () => {
     expect(thread()).toMatchObject({ created: CREATED, updated: UPDATED })
   })
 
+  it.runIf(JAN_PERSONAL)('keeps edits made while folder permissions are being revoked', async () => {
+    const pending = useThreads.getState().setThreadFolder('t1', '/tmp/x')
+    useThreads.getState().renameThread('t1', 'Renamed')
+    await pending
+    expect(service.updateThread).toHaveBeenCalledTimes(2)
+    expect(lastSaved()).toMatchObject({
+      title: 'Renamed',
+      metadata: { folder: '/tmp/x' },
+    })
+  })
+
   it('a new message moves `updated` and keeps `created`', () => {
     const before = Date.now() / 1000
     useThreads.getState().updateThreadTimestamp('t1')
