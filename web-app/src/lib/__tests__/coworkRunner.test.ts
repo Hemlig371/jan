@@ -763,3 +763,44 @@ describe('runTurn failure paths', () => {
     expect(out.messages).toHaveLength(1)
   })
 })
+
+describe('queued Cowork follow-ups', () => {
+  it('delivers once after tools and folds pending notices into the same turn', async () => {
+    const d = deps([[...toolStep('read'), ...toolStep('list', 'c2')], textStep('done')])
+    const takeFollowUp = vi.fn(() => {
+      expect(d.dispatch).toHaveBeenCalledTimes(2)
+      return { id: 'q', text: 'Skip the archive' }
+    })
+    const result = await runTurn({
+      messages: [user('start')],
+      deps: {
+        ...d, takeFollowUp,
+        inbox: {
+          take: vi.fn().mockReturnValueOnce([]).mockReturnValue(['ready']),
+          pending: () => false,
+          wait: async () => {},
+        },
+      },
+      signal: new AbortController().signal,
+    })
+    expect(takeFollowUp).toHaveBeenCalledOnce()
+    expect(result.messages.map(m => m.role)).toEqual(['user', 'assistant', 'user', 'assistant'])
+    expect(result.messages[2]).toMatchObject({
+      id: 'q', parts: [{ type: 'text', text: 'Skip the archive' },
+        { type: 'text', text: expect.stringContaining('ready') }],
+    })
+    expect(result.steps).toBe(2)
+  })
+
+  it.each([toolStep('read'), textStep('finished')].map(chunks => ({ chunks })))(
+    'keeps the queue untouched when no next step runs', async ({ chunks }) => {
+      const takeFollowUp = vi.fn()
+      await runTurn({
+        messages: [user('start')], maxSteps: 1,
+        deps: { ...deps([chunks]), takeFollowUp },
+        signal: new AbortController().signal,
+      })
+      expect(takeFollowUp).not.toHaveBeenCalled()
+    }
+  )
+})

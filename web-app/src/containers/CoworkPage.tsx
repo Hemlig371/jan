@@ -729,10 +729,11 @@ export function CoworkPage() {
       // answered, and its pings are drained by whichever run is up next.
       const monitorLane = sessionMonitorLane(sid)
 
+      let stepStart = runTurns.length
       const sink: StreamSink = {
         onText: (delta) => {
           const last = runTurns[runTurns.length - 1]
-          if (last && last.role === 'assistant') {
+          if (runTurns.length > stepStart && last?.role === 'assistant') {
             last.content += delta
             scheduleLiveSync()
           } else {
@@ -744,7 +745,7 @@ export function CoworkPage() {
         // for the whole chain of thought.
         onReasoning: (delta) => {
           const last = runTurns[runTurns.length - 1]
-          if (last && last.role === 'assistant') {
+          if (runTurns.length > stepStart && last?.role === 'assistant') {
             last.reasoning = (last.reasoning ?? '') + delta
             scheduleLiveSync()
           } else {
@@ -790,14 +791,27 @@ export function CoworkPage() {
         // seeding with it would pre-charge the whole replayed prompt.
         sessionTokens: 0,
         deps: {
-          sendStep: (msgs, signal) =>
-            transport.sendMessages({
+          takeFollowUp: () => {
+            const queue = useMessageQueue.getState()
+            const head = queue.getQueue(sid)[0]
+            // Commands and skills still need normal submission and expansion.
+            if (!head || parseSkillCommand(head.text) || isCoworkClosing()) return
+            const next = queue.dequeue(sid)
+            if (next) pushLive([userTurn(next.text)])
+            return next
+          },
+          sendStep: (msgs, signal) => {
+            stepStart = runTurns.length
+            // Keep the fallback history in sync if dispatch throws after delivery.
+            messages = msgs
+            return transport.sendMessages({
               chatId: sid,
               messages: msgs,
               abortSignal: signal,
               trigger: 'submit-message',
               messageId: undefined,
-            } as any),
+            } as any)
+          },
           dispatch: (call, signal) =>
             // Timed through the shared runtime store, which is what puts a
             // ticking duration on the tool's own card. Calls run one at a time
@@ -1112,11 +1126,7 @@ export function CoworkPage() {
               useCoworkRun.getState().setUsage(sid, result.usage)
             // Replace the optimistic running rows with the settled ones so the
             // transcript shows results, not spinners.
-            runTurns = runTurns.filter(
-              (turn) =>
-                !(turn.role === 'tool' && outcomes.has(turn.callId ?? '')) &&
-                !(turn.role === 'assistant' && turn.content === result.text)
-            )
+            runTurns.length = stepStart
             pushLive(turns)
             for (const [callId, outcome] of outcomes) {
               if (outcome.diff) {

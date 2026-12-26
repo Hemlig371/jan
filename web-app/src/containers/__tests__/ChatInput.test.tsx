@@ -555,6 +555,19 @@ describe('ChatInput', () => {
     expect(clicked).toBeGreaterThanOrEqual(0) // smoke: no crash
   })
 
+  it('queues Cowork clarification on Enter while Stop is visible, keeping Shift+Enter for newlines', async () => {
+    promptState = 'Skip archives'
+    const onSubmit = vi.fn()
+    renderInput({ scopeKey: 'cowork-A', onSubmit, chatStatus: 'streaming' })
+    fireEvent.keyDown(getTextarea(), { key: 'Enter', shiftKey: true })
+    expect(enqueueMock).not.toHaveBeenCalled()
+    fireEvent.keyDown(getTextarea(), { key: 'Enter' })
+    await waitFor(() => expect(enqueueMock).toHaveBeenCalledWith(
+      'cowork-A', expect.objectContaining({ text: 'Skip archives' })
+    ))
+    expect(onSubmit).not.toHaveBeenCalled()
+  })
+
   it('queues the message when streaming with a currentThreadId', async () => {
     promptState = 'queued msg'
     const onSubmit = vi.fn()

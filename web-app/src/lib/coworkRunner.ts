@@ -359,6 +359,8 @@ export function turnsFor(
 }
 
 export type RunDeps = {
+  /** Optional, synchronous delivery at a step boundary. Never wait for input. */
+  takeFollowUp?: () => { id: string; text: string } | undefined
   /** One model turn. Returns the raw UI message stream. */
   sendStep: (
     messages: UIMessage[],
@@ -448,6 +450,19 @@ export async function runTurn(opts: {
         usage,
         sessionTokens: spend.spent,
         stoppedBy: overBudget,
+      }
+    }
+
+    // A follow-up belongs after all tool results, once we know another
+    // request will run. Pings then fold into that same user turn.
+    if (step > 0 && messages.at(-1)?.role === 'assistant') {
+      const next = deps.takeFollowUp?.()
+      if (next) {
+        messages.push({
+          id: next.id,
+          role: 'user',
+          parts: [{ type: 'text', text: next.text }],
+        })
       }
     }
 
