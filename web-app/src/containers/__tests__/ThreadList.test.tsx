@@ -22,21 +22,31 @@ vi.mock('@/i18n/react-i18next-compat', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }))
 
+const history = vi.hoisted(() => {
+  const fetchMessages = vi.fn().mockResolvedValue([])
+  const hub = { messages: () => ({ fetchMessages }) }
+  return { fetchMessages, hub, getMessages: () => [], setMessages: vi.fn() }
+})
+vi.mock('@/hooks/useServiceHub', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/hooks/useServiceHub')>()),
+  useServiceHub: () => history.hub,
+}))
+
 vi.mock('@/hooks/useThreads', () => ({
-  useThreads: (selector: any) =>
+  useThreads: Object.assign((selector: any) =>
     selector({
       deleteThread: vi.fn(),
       renameThread: vi.fn(),
       updateThread: vi.fn(),
-    }),
+    }), { getState: () => ({ threads: { t1: { id: 't1' } } }) }),
 }))
 
 vi.mock('@/hooks/useMessages', () => ({
   useMessages: (selector: any) =>
     selector({
       messages: {},
-      getMessages: () => [],
-      setMessages: vi.fn(),
+      getMessages: history.getMessages,
+      setMessages: history.setMessages,
     }),
 }))
 
@@ -161,4 +171,21 @@ it('sorts project cards by activity without displaying timestamps', async () => 
   expect([...container.querySelectorAll('a')].map((link) => link.dataset.param))
     .toEqual(['new', 'old'])
   expect(container.querySelector('time')).toBeNull()
+})
+
+it('loads history for a project preview but not for sidebar rows', async () => {
+  history.fetchMessages.mockClear()
+  const threads = Array.from({ length: 50 }, (_, i) => makeThread({ id: 't' + i }))
+  const { rerender } = render(<ThreadList threads={threads} />)
+  await flushEffects()
+  expect(history.fetchMessages).not.toHaveBeenCalled()
+
+  history.fetchMessages.mockResolvedValueOnce([{
+    role: 'user',
+    content: [{ type: 'text', text: { value: 'Project preview' } }],
+  }])
+  rerender(<ThreadList threads={[makeThread()]} currentProjectId="project-1" />)
+  expect(await screen.findByText('Project preview')).toBeInTheDocument()
+  expect(history.fetchMessages).toHaveBeenCalledTimes(1)
+  expect(history.fetchMessages).toHaveBeenCalledWith('t1')
 })

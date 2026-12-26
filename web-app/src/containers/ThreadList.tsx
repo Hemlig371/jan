@@ -31,6 +31,7 @@ import { RenameThreadDialog, DeleteThreadDialog } from '@/containers/dialogs'
 import { ThreadProjectMenuItems } from '@/containers/ThreadProjectMenuItems'
 import { cn } from '@/lib/utils'
 import { ThreadMessage } from '@janhq/core'
+import { useContributions } from '@/lib/extensions/contributions'
 import { ContributedMenuItems } from '@/containers/extensions/ContributedMenuItems'
 
 /**
@@ -70,6 +71,11 @@ export const ThreadItem = memo(
     const getMessages = useMessages((state) => state.getMessages)
     const setMessages = useMessages((state) => state.setMessages)
 
+    // Only project cards show a preview. A sidebar menu can also need
+    // messages when an extension gates a command on thread.hasMessages.
+    const [menuNeedsMessages, setMenuNeedsMessages] = useState(false)
+    const needsMessages = !!currentProjectId || menuNeedsMessages
+
     // Use a ref to track if messages have been loaded
     const messagesLoadedRef = useRef(false)
     // Track current messages for comparison
@@ -77,11 +83,11 @@ export const ThreadItem = memo(
 
     // Get messages reactively via ref tracking (to avoid infinite re-renders)
     const [messages, setLocalMessages] = useState<ThreadMessage[]>(() =>
-      getMessages(thread.id)
+      currentProjectId ? getMessages(thread.id) : []
     )
 
-    // Fetch messages if not loaded yet
     useEffect(() => {
+      if (!needsMessages) return
       const currentMessages = getMessages(thread.id)
 
       // Initial load: no messages yet, fetch them
@@ -93,9 +99,13 @@ export const ThreadItem = memo(
           .then((fetchedMessages) => {
             // Deletion can finish while this sidebar read is in flight.
             if (!cowork && !useThreads.getState().threads[thread.id]) return
-            // Only overwrite if the disk actually has content. A brand-new
-            // thread starts empty on disk, and racing this against the
-            // optimistic addMessage write was wiping the user message.
+            // Opening the chat can populate the cache during this read.
+            const cached = getMessages(thread.id)
+            if (cached.length > 0) {
+              setLocalMessages(cached)
+              messagesLengthRef.current = cached.length
+              return
+            }
             if (fetchedMessages && fetchedMessages.length > 0) {
               setMessages(thread.id, fetchedMessages)
               setLocalMessages(fetchedMessages)
@@ -113,7 +123,7 @@ export const ThreadItem = memo(
         setLocalMessages(currentMessages)
         messagesLengthRef.current = currentMessages.length
       }
-    }, [thread.id, cowork, serviceHub, getMessages, setMessages])
+    }, [needsMessages, thread.id, cowork, serviceHub, getMessages, setMessages])
 
     const lastUserMessageText = useMemo(() => {
       const userMessages = messages.filter((m) => m.role === 'user')
@@ -175,7 +185,18 @@ export const ThreadItem = memo(
             </ThreadLink>
           </SidebarMenuButton>
         }
-        <DropdownMenu>
+        <DropdownMenu
+          onOpenChange={(open) => {
+            if (currentProjectId) return
+            setMenuNeedsMessages(
+              open && Object.values(useContributions.getState().menus).some(
+                (menus) => menus['thread/context']?.some(
+                  (item) => item.when === 'thread.hasMessages'
+                )
+              )
+            )
+          }}
+        >
           <DropdownMenuTrigger asChild>
             <SidebarMenuAction
               data-testid={`thread-menu-${thread.id}`}
