@@ -107,13 +107,17 @@ describe('rewind, drop and clear keep the todo list in step with the transcript'
     expect(useCoworkSessions.getState().createSession()).not.toBe('u')
   })
 
-  it('goal, todo and title edits bump `updated` so write-through sees them as changes', () => {
+  it('renaming replaces the session for write-through without moving its activity date', () => {
     seed([user('q')], [msg('1', 'user')])
+    const before = get()
     useCoworkSessions.getState().setTitle('s', 'x')
-    expect(get().updated).toBeGreaterThan(0)
-    useCoworkSessions.setState((s) => ({
-      sessions: s.sessions.map((x) => ({ ...x, updated: 0 })),
-    }))
+    expect(get()).not.toBe(before)
+    expect(get().title).toBe('x')
+    expect(get().updated).toBe(before.updated)
+  })
+
+  it('goal and todo edits bump `updated`', () => {
+    seed([user('q')], [msg('1', 'user')])
     useCoworkSessions.getState().setTodos('s', list('a') as never)
     expect(get().updated).toBeGreaterThan(0)
     useCoworkSessions.setState((s) => ({
@@ -125,8 +129,11 @@ describe('rewind, drop and clear keep the todo list in step with the transcript'
 
   it('setProject records the project on the session', () => {
     seed([user('q')], [msg('1', 'user')])
+    const before = get()
     useCoworkSessions.getState().setProject('s', { id: 'p', name: 'P', updated_at: 1 })
+    expect(get()).not.toBe(before)
     expect(get().project?.id).toBe('p')
+    expect(get().updated).toBe(before.updated)
   })
 })
 
