@@ -1,7 +1,8 @@
 import { afterEach, describe, it, expect, vi } from 'vitest'
-import { act, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import '@testing-library/jest-dom'
 import { useMessages } from '@/hooks/useMessages'
+import { useContributions } from '@/lib/extensions/contributions'
 import ThreadList from '../ThreadList'
 
 vi.mock('@tanstack/react-router', () => ({
@@ -59,7 +60,15 @@ vi.mock('@/components/ui/sidebar', () => ({
 vi.mock('@/components/ui/dropdown-menu', () => {
   const Passthrough = ({ children }: any) => <>{children}</>
   return {
-    DropdownMenu: Passthrough,
+    DropdownMenu: ({ children, onOpenChange }: {
+      children: React.ReactNode
+      onOpenChange: (open: boolean) => void
+    }) => (
+      <>
+        <button onClick={() => onOpenChange(true)}>Open test menu</button>
+        {children}
+      </>
+    ),
     DropdownMenuContent: Passthrough,
     DropdownMenuItem: Passthrough,
     DropdownMenuSeparator: () => null,
@@ -184,4 +193,55 @@ it('loads history for a project preview but not for sidebar rows', async () => {
   expect(await screen.findByText('Project preview')).toBeInTheDocument()
   expect(history.fetchMessages).toHaveBeenCalledTimes(1)
   expect(history.fetchMessages).toHaveBeenCalledWith('t1')
+})
+
+it('does not reload an already empty project thread', async () => {
+  history.fetchMessages.mockClear()
+  useMessages.getState().setMessages('t1', [])
+  render(<ThreadList threads={[makeThread()]} currentProjectId="project-1" />)
+  await flushEffects()
+  expect(history.fetchMessages).not.toHaveBeenCalled()
+})
+
+it('does not restore the last deleted message from a pending preview read', async () => {
+  const stale = [{
+    role: 'user',
+    content: [{ type: 'text', text: { value: 'Deleted preview' } }],
+  }]
+  let resolve!: () => void
+  history.fetchMessages.mockReturnValueOnce(new Promise((done) => {
+    resolve = () => done(stale)
+  }))
+  render(<ThreadList threads={[makeThread()]} currentProjectId="project-1" />)
+  await act(async () => {
+    useMessages.getState().setMessages('t1', [])
+    resolve()
+  })
+  expect(useMessages.getState().messages.t1).toEqual([])
+  expect(screen.queryByText('Deleted preview')).not.toBeInTheDocument()
+})
+
+it('loads history on opening a gated extension menu and reveals its command', async () => {
+  const previous = useContributions.getState()
+  useContributions.setState({
+    extensions: { test: { displayName: 'Test extension' } },
+    commands: { test: { summarize: { id: 'summarize', title: 'Summarize thread' } } },
+    menus: { test: { 'thread/context': [
+      { command: 'summarize', when: 'thread.hasMessages' },
+    ] } },
+  })
+  try {
+    history.fetchMessages.mockClear()
+    history.fetchMessages.mockResolvedValueOnce([{ role: 'user', content: [] }])
+    render(<ThreadList threads={[makeThread()]} />)
+    await flushEffects()
+    expect(history.fetchMessages).not.toHaveBeenCalled()
+    expect(screen.queryByText('Summarize thread')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByText('Open test menu'))
+    expect(await screen.findByText('Summarize thread')).toBeInTheDocument()
+    expect(history.fetchMessages).toHaveBeenCalledTimes(1)
+    expect(history.fetchMessages).toHaveBeenCalledWith('t1')
+  } finally {
+    act(() => useContributions.setState(previous))
+  }
 })
