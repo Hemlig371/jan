@@ -93,20 +93,7 @@ async fn collect_mcp_tools<R: Runtime>(
             None => None,
         };
 
-        // A replacement that landed while the listing ran makes the result
-        // describe a connection that is gone: it is not cached as the
-        // server's tools, and a failure on it must not remove the new one.
-        let replaced_mid_probe = maybe_list_result.as_ref().is_some_and(|(generation, _)| {
-            identity::current_generation(&server_name) != *generation
-        });
-
         let fresh_tools = match maybe_list_result {
-            Some(_) if replaced_mid_probe => {
-                log::debug!(
-                    "collect_mcp_tools: server {server_name:?} was replaced while listing; using last-known tools"
-                );
-                None
-            }
             Some((generation, Ok(Ok(tools)))) => {
                 let mapped: Vec<ToolWithServer> = tools
                     .into_iter()
@@ -119,17 +106,29 @@ async fn collect_mcp_tools<R: Runtime>(
                     })
                     .collect();
                 let mut last_known = state.mcp_last_known_tools.lock().await;
-                last_known.insert(server_name.clone(), mapped.clone());
-                Some(mapped)
+                // Lock cache then servers, as in deactivation. Validate and
+                // publish together so a late probe cannot revive a removed entry.
+                let servers = state.mcp_servers.lock().await;
+                if servers.contains_key(&server_name)
+                    && identity::current_generation(&server_name) == generation
+                {
+                    last_known.insert(server_name.clone(), mapped.clone());
+                    Some(mapped)
+                } else {
+                    None
+                }
             }
-            Some((_, Ok(Err(e)))) => {
+            Some((generation, Ok(Err(e)))) => {
                 let err_str = e.to_string();
                 log::warn!("MCP server {server_name} failed to list tools: {err_str}");
-                if is_transport_error(&err_str) {
-                    state.mcp_reconnect_notify.notify_waiters();
-                }
-                if remove_mcp_server_entry(&state.mcp_servers, &server_name).await {
+                if let Some(service) =
+                    take_failed_server(&state.mcp_servers, &server_name, generation).await
+                {
                     removed_any = true;
+                    if is_transport_error(&err_str) {
+                        state.mcp_reconnect_notify.notify_waiters();
+                    }
+                    let _ = service.cancel().await;
                 }
                 None
             }
@@ -238,24 +237,16 @@ pub async fn deactivate_mcp_server<R: Runtime>(
         log::info!("Removed MCP server {name} from active servers list");
     }
 
-    // Explicit deactivation is the only thing that should drop the last-known
-    // tool schema — a transient disconnect must not (collect_mcp_tools keeps
-    // serving it until the server is actually turned off).
-    {
+    // Clear the schema even if the server is already disconnected.
+    // Use the same lock order as collect_mcp_tools.
+    let service = {
         let mut last_known = state.mcp_last_known_tools.lock().await;
+        let mut servers = state.mcp_servers.lock().await;
         last_known.remove(&name);
-    }
-
-    // Now remove and stop the server
-    let servers = state.mcp_servers.clone();
-    let mut servers_map = servers.lock().await;
-
-    let service = servers_map
-        .remove(&name)
-        .ok_or_else(|| format!("Server {name} not found"))?;
-
-    // Release the lock before calling cancel
-    drop(servers_map);
+        servers
+            .remove(&name)
+            .ok_or_else(|| format!("Server {name} not found"))?
+    };
 
     log::info!("Stopping server {name}...");
     service.cancel().await.map_err(|e| e.to_string())?;
@@ -322,16 +313,17 @@ pub async fn get_connected_servers(
     Ok(servers_map.keys().cloned().collect())
 }
 
-/// Remove an MCP server entry and cancel its running service (used when list-tools fails).
-async fn remove_mcp_server_entry(mcp_servers: &SharedMcpServers, server_name: &str) -> bool {
+/// Take only the failed connection. The caller cancels it outside the lock.
+async fn take_failed_server(
+    mcp_servers: &SharedMcpServers,
+    server_name: &str,
+    generation: u64,
+) -> Option<RunningMcpService> {
     let mut servers = mcp_servers.lock().await;
-    if let Some(service) = servers.remove(server_name) {
-        log::warn!("Removing MCP server {server_name} from connected servers");
-        let _ = service.cancel().await;
-        true
-    } else {
-        false
+    if identity::current_generation(server_name) != generation {
+        return None;
     }
+    servers.remove(server_name)
 }
 
 /// Retrieves all available tools from all MCP servers with server information
@@ -436,9 +428,8 @@ pub async fn get_server_summaries(
 ///   (the desktop chat derives one from the active model's context window);
 ///   combined with the `maxToolOutputChars` setting, tighter wins
 ///
-/// The servers lock is held from the generation check through the call, and
-/// every replacement of a server takes that lock, so the connection checked is
-/// the one that runs the call.
+/// The generation is checked under the servers lock before consuming approval.
+/// The call uses that connection's cloned peer after releasing the lock.
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub async fn call_tool(
