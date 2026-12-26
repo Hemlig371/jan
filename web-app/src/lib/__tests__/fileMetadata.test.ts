@@ -102,6 +102,57 @@ describe('extractFilesFromPrompt', () => {
     expect(result.files[0].injectionMode).toBeUndefined()
   })
 
+  it('preserves commas in a filename and its fallback id', () => {
+    const original: FileMetadata[] = [
+      {
+        id: 'Q1 budget, final, rev 2.pdf',
+        name: 'Q1 budget, final, rev 2.pdf',
+        type: 'application/pdf',
+        size: 100,
+        chunkCount: 5,
+        injectionMode: 'embeddings',
+      },
+    ]
+
+    const prompt = injectFilesIntoPrompt('review the budget', original)
+    expect(extractFilesFromPrompt(prompt)).toEqual({
+      cleanPrompt: 'review the budget',
+      files: original,
+    })
+  })
+
+  it('reads existing comma-containing filenames with no optional fields', () => {
+    const prompt =
+      'review\n\n[ATTACHED_FILES]\n- file_id: f1, name: data, raw.csv\n[/ATTACHED_FILES]'
+    expect(extractFilesFromPrompt(prompt)).toEqual({
+      cleanPrompt: 'review',
+      files: [{ id: 'f1', name: 'data, raw.csv' }],
+    })
+  })
+
+  it('keeps a retained attachment intact when a message is edited and re-saved', () => {
+    const retained: FileMetadata = {
+      id: 'f2',
+      name: 'Revenue, actuals.xlsx',
+      type: 'xlsx',
+      size: 256,
+      injectionMode: 'inline',
+    }
+    const initial = injectFilesIntoPrompt('original question', [
+      { id: 'f1', name: 'old.pdf' },
+      retained,
+    ])
+    const { files } = extractFilesFromPrompt(initial)
+    const saved = injectFilesIntoPrompt(
+      'revised question',
+      files.filter((file) => file.id !== 'f1')
+    )
+    expect(extractFilesFromPrompt(saved)).toEqual({
+      cleanPrompt: 'revised question',
+      files: [retained],
+    })
+  })
+
   it('handles roundtrip with multiple files', () => {
     const original: FileMetadata[] = [
       { id: 'f1', name: 'a.pdf', size: 100 },

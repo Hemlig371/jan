@@ -73,7 +73,9 @@ export function extractFilesFromPrompt(prompt: string): {
   const lines = fileBlock.trim().split('\n')
   for (const line of lines) {
     const trimmed = line.replace(/^\s*-\s*/, '').trim()
-    const parts = trimmed.split(',')
+    // A comma in a filename (or fallback file_id) is data, not a field
+    // boundary. Only split where a key:value field follows it.
+    const parts = trimmed.split(/,\s*(?=[\w-]+\s*:)/)
     const map: Record<string, string> = {}
     for (const part of parts) {
       const [k, ...rest] = part.split(':')
