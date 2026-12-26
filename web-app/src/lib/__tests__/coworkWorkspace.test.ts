@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const lookup = vi.hoisted(() => ({ folder: '/data' as string | null }))
+const lookup = vi.hoisted(() => ({
+  folder: '/data' as string | null,
+  path: vi.fn(async (dataFolder: string, sid: string) => `${dataFolder}/threads/${sid}`),
+}))
 vi.mock('@janhq/tauri-plugin-agent-tools-api', () => ({
-  threadWorkspacePath: async (dataFolder: string, sid: string) =>
-    `${dataFolder}/threads/${sid}`,
+  threadWorkspacePath: lookup.path,
 }))
 
 import {
@@ -20,6 +22,7 @@ const hub = {
 
 describe('coworkWorkspace', () => {
   beforeEach(() => {
+    lookup.path.mockClear()
     lookup.folder = '/data'
     forgetWorkspacePaths()
     useCoworkSessions.setState({ sessions: [], currentId: null })
@@ -36,7 +39,30 @@ describe('coworkWorkspace', () => {
     const sid = useCoworkSessions.getState().createSession()
     const pending = lookUpWorkspace(hub, sid)
     useCoworkSessions.getState().deleteSession(sid)
-    await pending
+    expect(await pending).toBeNull()
+    expect(lookup.path).not.toHaveBeenCalled()
+    expect(knownWorkspacePath(sid)).toBeNull()
+  })
+
+  it('discards a lookup invalidated before the folder resolves', async () => {
+    const sid = useCoworkSessions.getState().createSession()
+    const pending = lookUpWorkspace(hub, sid)
+    forgetWorkspacePaths()
+    expect(await pending).toBeNull()
+    expect(lookup.path).not.toHaveBeenCalled()
+  })
+
+  it('discards a path invalidated during the native lookup', async () => {
+    const sid = useCoworkSessions.getState().createSession()
+    let finish!: (path: string) => void
+    lookup.path.mockImplementationOnce(() => new Promise<string>((resolve) => {
+      finish = resolve
+    }))
+    const pending = lookUpWorkspace(hub, sid)
+    await Promise.resolve()
+    forgetWorkspacePaths()
+    finish('/old')
+    expect(await pending).toBeNull()
     expect(knownWorkspacePath(sid)).toBeNull()
   })
 

@@ -14,6 +14,8 @@ import type { ServiceHub } from '@/services'
 const workspacePaths = new Map<string, string>()
 let workspaceDataFolder: string | null = null
 
+let workspaceEpoch = 0
+
 const isLiveSession = (sid: string) =>
   useCoworkSessions.getState().sessions.some((s) => s.id === sid)
 
@@ -25,19 +27,22 @@ export async function lookUpWorkspace(
   for (const id of workspacePaths.keys()) {
     if (!isLiveSession(id)) workspacePaths.delete(id)
   }
+  const epoch = workspaceEpoch
   try {
     const dataFolder = await serviceHub.app().getJanDataFolder()
+    if (epoch !== workspaceEpoch || !isLiveSession(sid)) return null
     if (dataFolder !== workspaceDataFolder) {
       workspacePaths.clear()
       workspaceDataFolder = dataFolder ?? null
     }
     const path = dataFolder ? await threadWorkspacePath(dataFolder, sid) : null
     if (
-      path !== null &&
-      dataFolder === workspaceDataFolder &&
-      isLiveSession(sid)
-    )
-      workspacePaths.set(sid, path)
+      path === null ||
+      epoch !== workspaceEpoch ||
+      dataFolder !== workspaceDataFolder ||
+      !isLiveSession(sid)
+    ) return null
+    workspacePaths.set(sid, path)
     return path
   } catch {
     return null
@@ -49,11 +54,12 @@ export async function lookUpWorkspace(
  * prompt its generic wording, never another session's path.
  */
 export function knownWorkspacePath(sid: string): string | null {
-  return workspacePaths.get(sid) ?? null
+  return isLiveSession(sid) ? workspacePaths.get(sid) ?? null : null
 }
 
 /** Forget every path: the data folder they sit in has moved. */
 export function forgetWorkspacePaths(): void {
+  workspaceEpoch++
   workspacePaths.clear()
   workspaceDataFolder = null
 }
