@@ -294,6 +294,20 @@ runs:
     - name: Enter the MSVC developer environment for nvcc
       if: runner.os == 'Windows' && contains(inputs.variant, 'cuda')
       uses: ilammy/msvc-dev-cmd@v1.13.0
+      with:
+        # CUDA 13.2's cudafe++ crashed on CMake's compiler probe with MSVC 14.52.
+        toolset: ${{ github.ref == 'refs/heads/personal' && inputs.variant == 'cuda13-vulkan' && '14.44' || '' }}
+
+    - name: Check Personal CUDA compilation before building Rust dependencies
+      if: runner.os == 'Windows' && github.ref == 'refs/heads/personal' && inputs.variant == 'cuda13-vulkan'
+      shell: bash
+      run: |
+        set -euo pipefail
+        echo "MSVC: $VCToolsVersion"
+        probe=$(mktemp -d)
+        trap 'rm -rf "$probe"' EXIT
+        printf '%s\n' '#if _MSC_VER != 1944' '#error Expected MSVC 14.44' '#endif' '__global__ void probe() {}' > "$probe/probe.cu"
+        (cd "$probe" && nvcc -c probe.cu -o probe.obj)
 
     # Inside a VS developer environment rustc takes link.exe from PATH, and make
     # runs its recipes through Git's sh.exe, whose MSYS runtime prepends its own
