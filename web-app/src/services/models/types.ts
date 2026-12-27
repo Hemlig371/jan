@@ -205,9 +205,9 @@ export interface ModelsService {
  * extension, not to the plugin.
  */
 export interface EngineVersionInfo {
-  /** llama.cpp's own version, e.g. "1.0.0". */
+  /** llama.cpp's own version, e.g. "1.2.0". */
   version: string
-  /** Upstream build tag, e.g. "b12359". */
+  /** Upstream build tag, e.g. "b13368". */
   tag: string
   buildNumber: string
   /** Full commit sha the build is pinned to. */

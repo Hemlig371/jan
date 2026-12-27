@@ -164,6 +164,7 @@ jobs:
           worker="$app/Resources/resources/bin/jan-llama-worker"
           test -f "$app/MacOS/$exe"
           test -f "$worker"
+          bash "$GITHUB_WORKSPACE/.github/scripts/check-worker-version.sh" "$worker"
           app_arch=$(lipo -archs "$app/MacOS/$exe")
           worker_arch=$(lipo -archs "$worker")
           echo "App architecture: $app_arch"

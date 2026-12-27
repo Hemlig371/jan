@@ -189,8 +189,8 @@ jobs:
         shell: pwsh
         run: |
           $zip = Join-Path $env:RUNNER_TEMP 'worker.zip'
-          $url = 'https://github.com/Hemlig371/jan/releases/download/engine-b12359/jan-llama-worker-windows-x64-cuda13.zip'
-          $sha = '2b9ffff8644f9251eaaa6d4b71304bd0c9117b43d1ddfa548d6d5e1c7f907e3b'
+          $url = 'https://github.com/Hemlig371/jan/releases/download/engine-b13368/jan-llama-worker-windows-x64-cuda13.zip'
+          $sha = '0c36cbe2e5758d806f9639fb2d39262c2ac214af3009f6aec3f8e0bc09aa1888'
           Invoke-WebRequest -Uri $url -OutFile $zip
           if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $sha) { throw 'Worker SHA-256 mismatch' }
           Expand-Archive -Path $zip -DestinationPath src-tauri/resources/bin -Force
@@ -202,6 +202,7 @@ jobs:
         shell: bash
         run: |
           if [[ "$USE_PERSONAL_WORKER" == true ]]; then
+            bash .github/scripts/check-worker-version.sh src-tauri/resources/bin/jan-llama-worker.exe
             # Same targets as make build, skipping only build-engine.
             make install-and-build install-rust-targets
             yarn build

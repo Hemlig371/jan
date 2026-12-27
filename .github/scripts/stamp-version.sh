@@ -41,17 +41,15 @@ cd "$ROOT"
 # is src-tauri/Cargo.toml's version, not jan-cli's; the CLI crate's own version
 # only reaches Cargo.lock and `cargo install`. Both, plus the desktop's
 # tauri.conf.json, must agree, so these are the files --check compares. The
-# plugin manifests and web-app/package.json are stamped too but carry their
-# own versions between releases, so they are not part of the check.
+# hardware plugin and web-app are stamped too. The llama.cpp plugin tracks
+# the engine version in build.rs and must keep it during application builds.
 CHECKED_TOML="src-tauri/Cargo.toml src-tauri/jan-cli/Cargo.toml"
 CHECKED_JSON="src-tauri/tauri.conf.json"
 STAMPED_TOML="$CHECKED_TOML
-  src-tauri/plugins/tauri-plugin-hardware/Cargo.toml
-  src-tauri/plugins/tauri-plugin-llamacpp/Cargo.toml"
+  src-tauri/plugins/tauri-plugin-hardware/Cargo.toml"
 STAMPED_JSON="$CHECKED_JSON
   web-app/package.json
-  src-tauri/plugins/tauri-plugin-hardware/package.json
-  src-tauri/plugins/tauri-plugin-llamacpp/package.json"
+  src-tauri/plugins/tauri-plugin-hardware/package.json"
 
 # [package].version only: a dependency table can also carry `version = ...`.
 # A Windows runner checks out with core.autocrlf, so a trailing CR would make
