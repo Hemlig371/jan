@@ -273,7 +273,7 @@ jobs:
           archs=$(lipo -archs src-tauri/resources/bin/jan-llama-worker)
           echo "jan-llama-worker: $archs"
           if [ "$GITHUB_REF" = "refs/heads/personal" ]; then
-            lipo -verify_arch arm64 src-tauri/resources/bin/jan-llama-worker
+            test "$archs" = arm64 || { echo "::error::Expected arm64 worker, got $archs"; exit 1; }
             exit 0
           fi
           for want in x86_64 arm64; do
