@@ -6,6 +6,7 @@ import {
   ChatCompletionRole,
 } from '@janhq/core'
 import type { UIMessage } from '@ai-sdk/react'
+import { REASONING_TAG, completedReasoningTagRe, openReasoningTagRe } from './reasoningTags'
 // Attachments are now handled upstream in newUserThreadContent
 
 type ThreadContent = NonNullable<ThreadMessage['content']>[number]
@@ -152,15 +153,6 @@ export type ToolResult = {
   }>
   error?: string
 }
-
-// Reasoning models wrap their chain-of-thought in a tag we strip out: <think>,
-// <thought> (Gemma), <thinking>, <reasoning>, plus namespaced variants like
-// <mm:think> (MiniMax). Matches an optional `ns:` prefix + a known keyword and
-// tolerates attributes on the opening tag. `\1` binds the close tag to the open.
-const REASONING_TAG = '(?:[a-zA-Z][a-zA-Z0-9]*:)?(?:think|thinking|thought|reasoning)'
-const openReasoningTagRe = () => new RegExp(`<(${REASONING_TAG})(?:\\s[^>]*)?>`, 'i')
-const completedReasoningTagRe = () =>
-  new RegExp(`<(${REASONING_TAG})(?:\\s[^>]*)?>([\\s\\S]*?)</\\1>`, 'i')
 
 /**
  * Parse reasoning segments from the given text.

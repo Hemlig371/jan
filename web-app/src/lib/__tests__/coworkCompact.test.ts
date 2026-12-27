@@ -187,6 +187,12 @@ describe('manual Cowork compact', () => {
     '<tool_call>{"name":"todo"}</tool_call>',
     '<think>still thinking</think>',
     '<think>unfinished',
+    '<thought>private</thought>',
+    '<thinking>private</thinking>',
+    '<reasoning>private</reasoning>',
+    '<mm:think>private</mm:think>',
+    '<think>A</think><thought>unfinished',
+    '<mm:think>A</mm:think><tool_call>oops</tool_call>',
     '<think>A</think>\n<think>B</think>',
     '<think>A</think><think>B</think><tool_call>oops</tool_call>',
   ])('refuses control output without replacing the history: %s', async (text) => {
@@ -194,6 +200,13 @@ describe('manual Cowork compact', () => {
     await expect(compactCowork(messages, prepare(mock(text)), current))
       .rejects.toThrow('invalid')
     expect(messages).toEqual(history())
+  })
+
+  it('stores only the summary after leading reasoning and keeps quoted tags', async () => {
+    const summary = 'Reviewed <thought>example</thought> syntax.'
+    const text = '  <mm:think mode="x">A</mm:think>\n<THOUGHT>B</THOUGHT> ' + summary
+    expect(compactSummary(await compactCowork(history(), prepare(mock(text)), current)))
+      .toBe(summary)
   })
 
   it('allows tool syntax quoted in Markdown', async () => {

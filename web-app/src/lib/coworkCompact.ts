@@ -1,3 +1,4 @@
+import { completedReasoningTagRe, openReasoningTagRe } from './reasoningTags'
 import type { UIMessage } from '@ai-sdk/react'
 import { DEFAULT_COMPACT_PROMPT } from './coworkCompactPrompt'
 import { fillMissingToolInputs, resolveOrphanToolCalls, splitAssistantToolWaves } from './custom-chat-transport'
@@ -51,11 +52,21 @@ async function compactHistory(source: UIMessage[]) {
   return converted
 }
 
+// Keep quoted tags inside the summary. Only leading blocks are model reasoning.
+function summaryBody(text: string) {
+  let body = text.trim()
+  while (body.match(openReasoningTagRe())?.index === 0) {
+    const block = body.match(completedReasoningTagRe())
+    if (block?.index !== 0) return ''
+    body = body.slice(block[0].length).trimStart()
+  }
+  return body
+}
+
 // Reject a response shaped like a tool request. A summary can legitimately
 // quote the same tags in prose or in a fenced example.
-function isControlOutput(text: string) {
-  const body = text.trim().replace(/^(?:<think>[\s\S]*?<\/think>\s*)+/i, '')
-  return !body || /^<think>(?![\s\S]*<\/think>)/i.test(body) ||
+function isControlOutput(body: string) {
+  return !body ||
     /^<(?:[｜|]DSML[｜|](?:function_calls|invoke)|tool_calls?|function_calls?|invoke)(?:\s|>|$)/i.test(body) ||
     /^<\|tool_calls_section_begin\|>/.test(body)
 }
@@ -147,11 +158,12 @@ export async function compactCowork(
   })
   if (!isCurrent()) throw new CompactError('stale')
   if (finishReason !== 'stop' || !text.trim()) throw new CompactError('incomplete')
-  if (toolCalls.length || isControlOutput(text)) throw new CompactError('invalid')
+  const body = summaryBody(text)
+  if (toolCalls.length || isControlOutput(body)) throw new CompactError('invalid')
   const summary: UIMessage = {
     id: `compact-summary-${Date.now()}`,
     role: 'system',
-    parts: [{ type: 'text', text: PREFIX + text.trim() }],
+    parts: [{ type: 'text', text: PREFIX + body }],
   }
   const result = [summary, ...tail]
   if (result[0] !== summary || estimateConversationTokens(result) > target ||
