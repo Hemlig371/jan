@@ -23,5 +23,7 @@
 ## Документация
 
 - [PERSONAL.md](PERSONAL.md) — работа с функциями Jan Personal.
+- [CHANGELOG.md](CHANGELOG.md) — изменения по версиям.
+- [BUILD.md](BUILD.md) — сборка и проверка Jan Personal.
 - [README.upstream.md](README.upstream.md) — исходное описание Jan. Ссылки на сборки и поддержку в нём относятся к оригинальному проекту.
 - [LICENSE](LICENSE) — лицензия Apache 2.0 и сведения об авторских правах.
