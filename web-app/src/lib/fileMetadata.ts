@@ -112,3 +112,16 @@ export function extractFilesFromPrompt(prompt: string): {
 
   return { files, cleanPrompt }
 }
+
+/** Only remove the suffix written by injectFilesIntoPrompt, preserving Markdown whitespace. */
+export function stripAttachmentSuffix(prompt: string): string {
+  const start = `\n\n${FILE_METADATA_START}\n`
+  const end = `\n${FILE_METADATA_END}`
+  if (!prompt.endsWith(end)) return prompt
+  const index = prompt.lastIndexOf(start)
+  if (index < 0) return prompt
+  const lines = prompt.slice(index + start.length, -end.length).split('\n')
+  return lines.every(line => /^- file_id: \S.*, name: \S.*$/.test(line))
+    ? prompt.slice(0, index)
+    : prompt
+}

@@ -9,7 +9,7 @@ import { useMessages } from '@/hooks/useMessages'
 import { useThreads } from '@/hooks/useThreads'
 import { useChatSessions } from '@/stores/chat-session-store'
 import { useTranslation } from '@/i18n/react-i18next-compat'
-import { conversationMarkdown } from '@/lib/conversationMarkdown'
+import { conversationMarkdown, readExportMessages } from '@/lib/conversationMarkdown'
 import { coworkTurnsToUIMessages } from '@/lib/coworkTurns'
 import { transcriptFromThreadMessages } from '@/lib/coworkThreadMessages'
 import { computeActivePath } from '@/lib/message-branching'
@@ -33,9 +33,11 @@ export function ExportConversationItem({ id, title, cowork }: {
     }
     const visible = useChatSessions.getState().sessions[id]?.chat.messages
     if (visible?.length) return visible
+    const messages = await readExportMessages(
+      () => useMessages.getState().messages[id],
+      () => getServiceHub().messages().fetchMessages(id)
+    )
     const root = useThreads.getState().threads[id]?.metadata?.activeRootId
-    const cached = useMessages.getState().getMessages(id)
-    const messages = cached.length ? cached : await getServiceHub().messages().fetchMessages(id)
     return convertThreadMessagesToUIMessages(
       computeActivePath(messages, typeof root === 'string' ? root : undefined)
     )
