@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { UIMessage } from '@ai-sdk/react'
 import { MockLanguageModelV3 } from 'ai/test'
 import { compactCowork, compactLimits, compactSummary } from '../coworkCompact'
-import { estimateConversationTokens } from '../context-manager'
+import { estimateConversationTokens, estimateTokens } from '../context-manager'
 
 function history(count = 16): UIMessage[] {
   return Array.from({ length: count }, (_, i) => ({
@@ -200,6 +200,58 @@ describe('manual Cowork compact', () => {
     await expect(compactCowork(messages, prepare(mock(text)), current))
       .rejects.toThrow('invalid')
     expect(messages).toEqual(history())
+  })
+
+  it('reserves input space for the final summary request', async () => {
+    const model = mock()
+    const messages = history()
+    await compactCowork(messages, prepare(model, 18000), current, 'Summarize')
+    const call = model.doGenerateCalls[0]
+    const end = call.prompt.at(-1)
+    if (end?.role !== 'user' || end.content[0].type !== 'text') throw new Error('Missing request')
+    const available = 16200 - estimateConversationTokens(messages.slice(0, 14))
+      - estimateTokens('Summarize') - estimateTokens(end.content[0].text) - 4 - 16
+    expect(call.maxOutputTokens).toBe(available)
+  })
+
+  it.each(['user', 'assistant', 'tool'] as const)('ends %s history with the summary request', async (role) => {
+    const messages = history()
+    const last = messages[13]
+    if (role === 'user') last.role = 'user'
+    if (role === 'tool') {
+      last.parts.push({ type: 'tool-lens', toolCallId: 'lens', state: 'output-available',
+        input: { query_id: 'test' }, output: 'query completed' })
+    }
+    const original = JSON.stringify(messages)
+    const model = mock()
+    await compactCowork(messages, prepare(model), current, 'Summarize in Markdown')
+    const prompt = model.doGenerateCalls[0].prompt
+    expect(prompt[0].content).toBe('Summarize in Markdown')
+    expect(prompt.at(-1)?.role).toBe('user')
+    expect(prompt.at(-2)?.role).toBe(role === 'tool' ? 'tool' : 'assistant')
+    expect(JSON.stringify(prompt.at(-1))).toContain('Summarize the preceding history')
+    expect(JSON.stringify(prompt)).toContain('13'.padEnd(3486, 'x'))
+    if (role === 'tool') expect(JSON.stringify(prompt.at(-2))).toContain('query completed')
+    expect(JSON.stringify(messages)).toBe(original)
+  })
+
+  it.each([
+    '<｜DSML｜ calls> <｜DSML｜ invoke name="mcp_37_queryast-lens_edit_tab"> <｜DSML｜ parameter name="operation" string="true">replace_all</｜DSML｜ parameter> </｜DSML｜ invoke> </｜DSML｜ calls>',
+    '<｜DSML｜ calls> <｜DSML｜ invoke name="mcp_42_queryast-lens_wait_for_query"> <｜DSML｜ parameter name="timeout_ms" string="false">10000</｜DSML｜ parameter> </｜DSML｜ invoke> </｜DSML｜ calls>',
+    '## Summary\n<｜DSML｜ calls>',
+    '<think>done</think>Summary\n<|DSML| invoke name="query"',
+    'Partial summary <｜DSML｜parameter name="text">',
+    '## Summary\n```xml\n<｜DSML｜ calls>\n```',
+    '```xml\n<｜DSML｜ invoke name="query">\n```',
+  ])('rejects DSML without replacing history: %#', async (text) => {
+    const messages = history()
+    await expect(compactCowork(messages, prepare(mock(text)), current)).rejects.toThrow('invalid')
+    expect(messages).toEqual(history())
+  })
+
+  it('keeps DSML examples quoted in a technical summary', async () => {
+    const text = 'Reviewed `<|DSML| calls>` and the following example:\n```xml\n<｜DSML｜ invoke name="example">\n```'
+    expect(compactSummary(await compactCowork(history(), prepare(mock(text)), current))).toBe(text)
   })
 
   it('stores only the summary after leading reasoning and keeps quoted tags', async () => {

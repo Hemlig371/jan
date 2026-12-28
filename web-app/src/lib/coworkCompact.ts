@@ -5,6 +5,10 @@ import { fillMissingToolInputs, resolveOrphanToolCalls, splitAssistantToolWaves 
 import { convertToModelMessages, generateText, type LanguageModel } from 'ai'
 import { estimateConversationTokens, estimateMessageTokens, estimateTokens } from './context-manager'
 
+const SUMMARY_REQUEST = '[End of conversation history]\n' +
+  'Summarize the preceding history according to the system instructions. ' +
+  'Do not continue the conversation or call tools. Return only the summary.'
+
 // Preserve the previous "nothing to compact" threshold, not its window size.
 const SHORT_CHAT = 6144
 const TARGET_RATIO = 1 / 3
@@ -45,11 +49,19 @@ async function compactHistory(source: UIMessage[]) {
   const converted = await convertToModelMessages(
     fillMissingToolInputs(resolveOrphanToolCalls(waves))
   )
-  // Avoid treating the last historical answer as a completion prefill.
-  if (converted.at(-1)?.role === 'assistant') {
-    converted.push({ role: 'user', content: '[End of conversation]' })
+  // The cut can fall immediately after an old request or a tool result.
+  // Finish with a fresh instruction, avoiding adjacent user turns on local models.
+  const last = converted.at(-1)
+  if (!last) throw new CompactError('incomplete')
+  if (last.role === 'user') {
+    const suffix = '\n\n' + SUMMARY_REQUEST
+    last.content = typeof last.content === 'string'
+      ? last.content + suffix
+      : [...last.content, { type: 'text', text: suffix }]
+    return { history: converted, requestTokens: estimateTokens(suffix) }
   }
-  return converted
+  converted.push({ role: 'user', content: SUMMARY_REQUEST })
+  return { history: converted, requestTokens: estimateTokens(SUMMARY_REQUEST) + 4 }
 }
 
 // Keep quoted tags inside the summary. Only leading blocks are model reasoning.
@@ -63,11 +75,22 @@ function summaryBody(text: string) {
   return body
 }
 
-// Reject a response shaped like a tool request. A summary can legitimately
-// quote the same tags in prose or in a fenced example.
+// Reject raw DSML even after a heading or in a truncated response. Allow
+// quoted examples only when the summary also contains prose outside the code.
+function hasDsmlCall(body: string) {
+  const marker = /<\/?[｜|]DSML[｜|]\s*(?:calls|function_calls|invoke|parameter)(?=\s|>|$)/i
+  if (!marker.test(body)) return false
+  const prose = body
+    .replace(/^ {0,3}(```|~~~)[^\n]*\n[\s\S]*?^ {0,3}\1[ \t]*\r?$/gm, '')
+    .replace(/`[^`\n]+`/g, '')
+    .replace(/^ {0,3}#{1,6}[ \t]+.*$/gm, line => marker.test(line) ? line : '')
+    .trim()
+  return !prose || marker.test(prose)
+}
+
 function isControlOutput(body: string) {
-  return !body ||
-    /^<(?:[｜|]DSML[｜|](?:function_calls|invoke)|tool_calls?|function_calls?|invoke)(?:\s|>|$)/i.test(body) ||
+  return !body || hasDsmlCall(body) ||
+    /^<(?:tool_calls?|function_calls?|invoke)(?:\s|>|$)/i.test(body) ||
     /^<\|tool_calls_section_begin\|>/.test(body)
 }
 
@@ -137,8 +160,7 @@ export async function compactCowork(
   if (!split || split === messages.length) throw new CompactError('budget')
   const tail = messages.slice(split)
   const source = messages.slice(0, split)
-  const history = await compactHistory(source)
-  if (!history.length) throw new CompactError('incomplete')
+  const { history, requestTokens } = await compactHistory(source)
   const { model, window, output } = await prepare()
   const usable = Math.floor(window * (1 - WINDOW_RESERVE))
   const target = Math.min(Math.floor(total * TARGET_RATIO), usable)
@@ -147,7 +169,8 @@ export async function compactCowork(
   const render = (budget: number) => template.replaceAll('{{summary_budget}}', String(budget))
   const reasoning = source.reduce((sum, m) => sum + m.parts.reduce((n, part) =>
     part.type === 'reasoning' ? n + estimateTokens(part.text) : n, 0), 0)
-  const available = usable - estimateTokens(render(desired)) - estimateConversationTokens(source) - reasoning - 16
+  const available = usable - estimateTokens(render(desired)) - estimateConversationTokens(source)
+    - reasoning - requestTokens - 16
   const maxOutputTokens = Math.min(desired, available)
   if (desired <= 0 || maxOutputTokens < desired * MIN_OUTPUT_SHARE) {
     throw new CompactError('budget')
